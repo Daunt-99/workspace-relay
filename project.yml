@@ -42,7 +42,6 @@ targets:
         embed: true
       - package: Sparkle
         product: Sparkle
-        embed: true
   WorkspaceCoreTests:
     type: bundle.unit-test
     platform: macOS
