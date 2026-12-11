@@ -22,3 +22,5 @@ jobs:
           xcodebuild -project WorkspaceRelay.xcodeproj -scheme WorkspaceRelay -destination 'platform=macOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO test
       - name: Verify app bundle layout
         run: bash scripts/check-app-bundle.sh DerivedData/Build/Products/Debug/WorkspaceRelay.app
+      - name: Verify synthetic QA fixture
+        run: bash scripts/test-smoke-fixture.sh
