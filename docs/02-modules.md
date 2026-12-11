@@ -9,7 +9,8 @@
 - **Project detection** (`Sources/Core/ProjectDetection.swift`): canonical local Git
   roots via `git rev-parse --show-toplevel`. Tab weights are remote repository
   path 10, learned localhost port 6, repo name in title 4, and focus overlap up to
-  3. Weak or tied results stay unassigned. The Git remote is read locally and no
+  3. Focus time is measured across consecutive samples for new URLs; closed tabs
+  and stalled samples do not contribute. Weak or tied results stay unassigned. The Git remote is read locally and no
   connection to the remote is made.
 - **Storage** (`Sources/Core/SnapshotStore.swift` and `Coordinator.swift`): GRDB's
   SQLite database stores one rolling row per root in Application Support. Changed
