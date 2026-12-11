@@ -20,3 +20,5 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project WorkspaceRelay.xcodeproj -scheme WorkspaceRelay -destination 'platform=macOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO test
+      - name: Verify app bundle layout
+        run: bash scripts/check-app-bundle.sh DerivedData/Build/Products/Debug/WorkspaceRelay.app
