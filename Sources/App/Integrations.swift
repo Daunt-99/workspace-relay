@@ -204,22 +204,24 @@ enum Integrations {
     }
 
     @discardableResult
-    static func setFrame(bundleID: String, matchingTitle: String?, frame: CGRect) -> Bool {
+    static func setFrame(bundleID: String, matchingTitle: String?, matchingDocument: String?,
+                         allowSingleFallback: Bool, frame: CGRect) -> Bool {
         guard accessibilityTrusted, supportedBundleIDs.contains(bundleID), bundleID != chrome,
               !frame.isNull, frame.width > 0, frame.height > 0,
               let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return false }
         let application = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(application, 0.35)
-        let windows: [AXUIElement] = attribute(application, kAXWindowsAttribute) ?? []
-        let target: AXUIElement?
-        if let title = matchingTitle, !title.isEmpty {
-            let matches = windows.filter { (attribute($0, kAXTitleAttribute) as String?) == title }
-            target = matches.count == 1 ? matches.first : nil
-        } else {
-            // Never resize an arbitrary existing window.
-            target = windows.count == 1 ? windows.first : nil
+        let allWindows: [AXUIElement] = attribute(application, kAXWindowsAttribute) ?? []
+        let windows = allWindows.filter { (attribute($0, kAXRoleAttribute) as String?) == kAXWindowRole }
+        let identities = windows.map { window in
+            let title: String = attribute(window, kAXTitleAttribute) ?? ""
+            let rawDocument: String? = matchingDocument == nil ? nil : attribute(window, kAXDocumentAttribute)
+            return RestoreWindowIdentity(title: title, documentPath: rawDocument.flatMap(localPath))
         }
-        guard let target else { return false }
+        guard let index = RestoreWindowMatch.select(from: identities, title: matchingTitle,
+                                                    documentPath: matchingDocument,
+                                                    allowSingleFallback: allowSingleFallback) else { return false }
+        let target = windows[index]
         var origin = frame.origin
         var size = frame.size
         guard let point = AXValueCreate(.cgPoint, &origin),

@@ -28,6 +28,7 @@ enum WorkspaceRestore {
         )
         for window in snapshot.windows {
             let exists = FileManager.default.fileExists(atPath: window.path)
+            var expectedEditorDocument: String? = nil
             switch window.bundleID {
             case "com.apple.Terminal", "com.googlecode.iterm2":
                 let destination = exists ? window.path : snapshot.root
@@ -42,6 +43,7 @@ enum WorkspaceRestore {
             case "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92":
                 let targets = EditorRestoreTargets(window: window, repoRoot: snapshot.root,
                                                    isAvailableWorkspace: isAvailableWorkspace)
+                expectedEditorDocument = targets.document
                 let key = WorkspaceKey(bundleID: window.bundleID, path: targets.workspace)
                 if openedWorkspaces.insert(key).inserted {
                     if let prior = window.workspacePath, prior != targets.workspace {
@@ -66,7 +68,9 @@ enum WorkspaceRestore {
                 for attempt in 0..<6 {
                     try? await Task.sleep(nanoseconds: 350_000_000)
                     if Integrations.setFrame(bundleID: window.bundleID,
-                                             matchingTitle: attempt < 4 ? window.title : nil, frame: frame) {
+                                             matchingTitle: window.title,
+                                             matchingDocument: expectedEditorDocument,
+                                             allowSingleFallback: attempt >= 4, frame: frame) {
                         placed = true
                         break
                     }
