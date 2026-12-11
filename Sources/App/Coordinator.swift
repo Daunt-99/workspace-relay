@@ -37,8 +37,6 @@ final class Coordinator: ObservableObject {
             refresh()
         } catch { message = "Could not open local storage: " + error.localizedDescription }
 
-        preferences.$apps.dropFirst().sink { [weak self] _ in self?.deferPolicyRefresh() }.store(in: &subscriptions)
-        preferences.$domains.dropFirst().sink { [weak self] _ in self?.deferPolicyRefresh() }.store(in: &subscriptions)
         preferences.$paused.dropFirst().sink { [weak self] _ in
             Task { @MainActor in self?.activeRoot = nil; self?.pending.removeAll() }
         }.store(in: &subscriptions)
@@ -54,20 +52,26 @@ final class Coordinator: ObservableObject {
         }
     }
 
-    private func deferPolicyRefresh() {
-        Task { @MainActor in
-            let policy = preferences.blocklist
-            pending.removeAll()
-            overlaps.removeAll()
-            ports.removeAll()
-            previousTabs.removeAll()
-            for (root, old) in Array(snapshots) {
-                let clean = policy.filtered(old)
-                snapshots[root] = clean.windows.isEmpty && clean.tabs.isEmpty ? nil : clean
-            }
-            do { try store?.purge(policy) } catch { message = "Could not purge blocked entries from storage." }
-            refresh()
+    func applyBlocklist(apps: String, domains: String) {
+        guard apps != preferences.apps || domains != preferences.domains else { return }
+        preferences.apps = apps
+        preferences.domains = domains
+        let policy = preferences.blocklist
+        pending.removeAll()
+        overlaps.removeAll()
+        ports.removeAll()
+        previousTabs.removeAll()
+        for (root, old) in Array(snapshots) {
+            let clean = policy.filtered(old)
+            snapshots[root] = clean.windows.isEmpty && clean.tabs.isEmpty ? nil : clean
         }
+        do {
+            try store?.purge(policy)
+            message = "Exclusions applied."
+        } catch {
+            message = "Exclusions are active, but saved entries could not be purged."
+        }
+        refresh()
     }
 
     private func refresh() {

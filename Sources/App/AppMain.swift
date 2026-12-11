@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private var settingsWindow: NSWindow?
-    private let settingsFlags = SettingsFlags()
+    private lazy var settingsFlags = SettingsFlags(apps: model.preferences.apps, domains: model.preferences.domains)
     private var hotkey: HotKey?
     private var updater: SPUStandardUpdaterController?
     private var subscriptions: Set<AnyCancellable> = []
@@ -162,6 +162,13 @@ private final class SettingsFlags: ObservableObject {
     @Published var trusted = Integrations.accessibilityTrusted
     @Published var confirmClear = false
     @Published var automationChecked = false
+    @Published var draftApps: String
+    @Published var draftDomains: String
+
+    init(apps: String, domains: String) {
+        draftApps = apps
+        draftDomains = domains
+    }
 }
 
 @MainActor
@@ -228,8 +235,14 @@ private struct SettingsContent: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Separate entries with a comma or newline. Domains also match their subdomains.")
                             .font(.caption).foregroundStyle(.secondary)
-                        TextField("App bundle IDs (com.google.Chrome)", text: $preferences.apps)
-                        TextField("Domains (example.com)", text: $preferences.domains)
+                        TextField("App bundle IDs (com.google.Chrome)", text: $flags.draftApps)
+                        TextField("Domains (example.com)", text: $flags.draftDomains)
+                        Text("Applying exclusions also removes matching items from saved snapshots.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Apply Exclusions") {
+                            model.applyBlocklist(apps: flags.draftApps, domains: flags.draftDomains)
+                        }
+                        .disabled(flags.draftApps == preferences.apps && flags.draftDomains == preferences.domains)
                         Button("Clear All Snapshots…", role: .destructive) { flags.confirmClear = true }
                     }.padding(6)
                 }
