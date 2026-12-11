@@ -21,6 +21,7 @@ does not inspect real browser tabs or editor files on a developer's machine.
 | Close test workspaces, restore from the menu, then via hotkey | Apps and saved files/dirs reopen; normal Chrome appears separately |
 | Save on a second monitor, disconnect it, then restore | Window positions are clamped to the main visible area |
 | Open two editor windows with the same filename from different folders, then restore one | AXDocument chooses the intended window when available; an ambiguous window is not moved |
+| Open Chrome, leave iTerm2 closed, and request Automation | Settings shows the result for Chrome and asks you to open iTerm2 first |
 | Deny automation in a clean test account | App reports partial restore; other integrations remain usable |
 | Restore after closing a project and then switch between two known repos | Closed project stays restorable; switching prompts are rate-limited |
 | While a saved tab and cwd are already open, restore the same project again | Only missing normal Chrome URLs and terminal cwd sessions are opened; existing and incognito tabs are not moved |
