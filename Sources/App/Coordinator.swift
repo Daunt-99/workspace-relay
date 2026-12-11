@@ -12,10 +12,7 @@ final class Coordinator: ObservableObject {
     private var pending: [String: (snapshot: ProjectSnapshot, changedAt: Date)] = [:]
     private var store: SnapshotStore?
     private var activeRoot: String?
-    private var activeSince = Date()
-    private var previousTabs: Set<URL> = []
-    private var overlaps: [String: [URL: TimeInterval]] = [:]
-    private var ports: [String: Set<Int>] = [:]
+    private var tabFocus = TabFocusTracker()
     private var cachedRoots: [String: (root: String?, date: Date)] = [:]
     private var remotes: [String: URL] = [:]
     private var checkedRemotes: Set<String> = []
@@ -38,7 +35,11 @@ final class Coordinator: ObservableObject {
         } catch { message = "Could not open local storage: " + error.localizedDescription }
 
         preferences.$paused.dropFirst().sink { [weak self] _ in
-            Task { @MainActor in self?.activeRoot = nil; self?.pending.removeAll() }
+            Task { @MainActor in
+                self?.activeRoot = nil
+                self?.pending.removeAll()
+                self?.tabFocus = TabFocusTracker()
+            }
         }.store(in: &subscriptions)
     }
 
@@ -58,9 +59,7 @@ final class Coordinator: ObservableObject {
         preferences.domains = domains
         let policy = preferences.blocklist
         pending.removeAll()
-        overlaps.removeAll()
-        ports.removeAll()
-        previousTabs.removeAll()
+        tabFocus = TabFocusTracker()
         for (root, old) in Array(snapshots) {
             let clean = policy.filtered(old)
             snapshots[root] = clean.windows.isEmpty && clean.tabs.isEmpty ? nil : clean
@@ -136,39 +135,30 @@ final class Coordinator: ObservableObject {
         if let next = focusedRoot, next != activeRoot {
             let prior = activeRoot
             activeRoot = next
-            activeSince = now
             if prior != nil, let saved = snapshots[next] { suggest(saved, now: now) }
         }
         let rawTabs = applications.contains(CaptureBlocklist.chrome) && blocklist.allows(app: CaptureBlocklist.chrome)
             ? Integrations.chromeTabs(blockedDomains: blocklist.domains) : []
         let tabs = rawTabs.filter { blocklist.allows(url: $0.url) }
             .map { SavedTab(title: $0.title, url: $0.url, frame: DisplayGeometry.capture($0.frame), windowID: $0.windowID) }
-        let urls = Set(tabs.map(\.url))
+        let observedRoot: String?
         if let current = activeRoot, let front, front == CaptureBlocklist.chrome || focusedRoot == current {
-            let seconds = min(120, max(0, now.timeIntervalSince(activeSince)))
-            for tab in tabs {
-                let prior = overlaps[current]?[tab.url] ?? 0
-                let firstObservedWhileFocused = !previousTabs.contains(tab.url) && seconds >= 2
-                if firstObservedWhileFocused || prior > 0 {
-                    overlaps[current, default: [:]][tab.url] = max(prior, seconds)
-                    if let port = tab.url.port, ["127.0.0.1", "localhost", "::1", "[::1]"].contains(tab.url.host ?? ""),
-                       seconds >= 8 {
-                        ports[current, default: []].insert(port)
-                    }
-                }
-            }
+            observedRoot = current
+        } else {
+            observedRoot = nil
         }
-        previousTabs = urls
+        tabFocus.observe(urls: Set(tabs.map(\.url)), focusedProject: observedRoot, at: now)
         let roots = Set(groups.keys).union(snapshots.keys)
         for project in roots where !checkedRemotes.contains(project) {
             checkedRemotes.insert(project)
             remotes[project] = GitProject.remote(for: project)
         }
+        let portsByRoot = Dictionary(uniqueKeysWithValues: roots.map { ($0, tabFocus.localPorts(for: $0)) })
         var attributed: [String: [SavedTab]] = [:]
         for tab in tabs {
             let candidates = roots.map {
-                ProjectEvidence(root: $0, remote: remotes[$0], knownPorts: ports[$0] ?? [],
-                                overlapSeconds: overlaps[$0]?[tab.url] ?? 0)
+                ProjectEvidence(root: $0, remote: remotes[$0], knownPorts: portsByRoot[$0] ?? [],
+                                overlapSeconds: tabFocus.seconds(for: tab.url, project: $0))
             }
             if let winner = TabAttribution.winner(for: tab, candidates: candidates) {
                 attributed[winner, default: []].append(tab)
@@ -234,9 +224,7 @@ final class Coordinator: ObservableObject {
             try store?.clear()
             pending.removeAll()
             snapshots.removeAll()
-            overlaps.removeAll()
-            ports.removeAll()
-            previousTabs.removeAll()
+            tabFocus = TabFocusTracker()
             refresh()
             message = "Local snapshots cleared."
         } catch { message = "Could not clear local snapshots." }
