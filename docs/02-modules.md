@@ -21,7 +21,7 @@
   Typing in the fields alone does not change capture or remove records. Chrome retrieves only
   normal-window tab metadata; domains are filtered before storage and scoring. Use
   the app blocklist or pause capture to avoid reading a supported app altogether.
-- **Restore** (`Sources/App/Restore.swift`): opens saved editor paths, separate
+- **Restore** (`Sources/App/Restore.swift`): reopens each verified editor workspace and its active document, separate
   terminal sessions rooted in saved directories, and normal Chrome windows grouped
   by their saved window. Display-relative geometry is bounded to the visible screen;
   the primary display is used when the saved display is no longer present. AX window

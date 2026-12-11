@@ -3,9 +3,20 @@ import WorkspaceCore
 
 @MainActor
 enum WorkspaceRestore {
+    private struct WorkspaceKey: Hashable {
+        let bundleID: String
+        let path: String
+    }
+
+    private static func isAvailableWorkspace(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            && (isDirectory.boolValue || URL(fileURLWithPath: path).pathExtension.lowercased() == "code-workspace")
+    }
+
     static func apply(_ snapshot: ProjectSnapshot) async -> [String] {
         var failures: [String] = []
-        var openedFolders = Set<String>()
+        var openedWorkspaces = Set<WorkspaceKey>()
         for window in snapshot.windows {
             let exists = FileManager.default.fileExists(atPath: window.path)
             switch window.bundleID {
@@ -15,13 +26,24 @@ enum WorkspaceRestore {
                     failures.append("Could not open " + window.bundleID)
                 }
             case "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92":
-                if openedFolders.insert(window.bundleID).inserted,
-                   !Integrations.openEditor(bundleID: window.bundleID, path: snapshot.root) {
-                    failures.append("Could not open " + window.bundleID)
+                let targets = EditorRestoreTargets(window: window, repoRoot: snapshot.root,
+                                                   isAvailableWorkspace: isAvailableWorkspace)
+                let key = WorkspaceKey(bundleID: window.bundleID, path: targets.workspace)
+                if openedWorkspaces.insert(key).inserted {
+                    if let prior = window.workspacePath, prior != targets.workspace {
+                        failures.append("Workspace unavailable; used " + URL(fileURLWithPath: targets.workspace).lastPathComponent)
+                    }
+                    if !Integrations.openEditor(bundleID: window.bundleID, path: targets.workspace) {
+                        failures.append("Could not open " + URL(fileURLWithPath: targets.workspace).lastPathComponent)
+                    }
                 }
-                if exists, window.path != snapshot.root,
-                   !Integrations.openEditor(bundleID: window.bundleID, path: window.path) {
-                    failures.append("Could not reopen " + URL(fileURLWithPath: window.path).lastPathComponent)
+                if let document = targets.document {
+                    let name = URL(fileURLWithPath: document).lastPathComponent
+                    if !FileManager.default.fileExists(atPath: document) {
+                        failures.append("Missing editor file: " + name)
+                    } else if !Integrations.openEditor(bundleID: window.bundleID, path: document) {
+                        failures.append("Could not reopen " + name)
+                    }
                 }
             default: continue
             }
