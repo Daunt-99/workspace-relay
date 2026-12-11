@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import WorkspaceCore
 
 struct CapturedWindow {
     let bundleID: String
@@ -81,8 +82,9 @@ enum Integrations {
         }
     }
 
-    static func chromeTabs() -> [CapturedTab] {
-        guard isRunning(chrome), let list = appleScript("""
+    static func chromeTabs(blockedDomains: Set<String>) -> [CapturedTab] {
+        let filter = ChromeCapturePrivacy.filterScript(blockedDomains: blockedDomains)
+        guard isRunning(chrome), let list = appleScript(filter + "\n" + """
         with timeout of 5 seconds
             tell application id "com.google.Chrome"
                 set captures to {}
@@ -94,7 +96,11 @@ enum Integrations {
                             set windowBounds to bounds of browserWindow
                             repeat with browserTab in tabs of browserWindow
                                 try
-                                    set end of captures to {(URL of browserTab), (title of browserTab), windowBounds, windowID}
+                                    set currentAddress to (URL of browserTab) as text
+                                    -- The URL is needed to decide; do not read title for rejected tabs.
+                                    if my allowedTabURL(currentAddress) then
+                                        set end of captures to {currentAddress, (title of browserTab), windowBounds, windowID}
+                                    end if
                                 end try
                             end repeat
                         end if

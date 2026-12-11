@@ -136,7 +136,7 @@ final class Coordinator: ObservableObject {
             if prior != nil, let saved = snapshots[next] { suggest(saved, now: now) }
         }
         let rawTabs = applications.contains(CaptureBlocklist.chrome) && blocklist.allows(app: CaptureBlocklist.chrome)
-            ? Integrations.chromeTabs() : []
+            ? Integrations.chromeTabs(blockedDomains: blocklist.domains) : []
         let tabs = rawTabs.filter { blocklist.allows(url: $0.url) }
             .map { SavedTab(title: $0.title, url: $0.url, frame: DisplayGeometry.capture($0.frame), windowID: $0.windowID) }
         let urls = Set(tabs.map(\.url))
