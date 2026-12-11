@@ -161,7 +161,7 @@ private struct MenuContent: View {
 private final class SettingsFlags: ObservableObject {
     @Published var trusted = Integrations.accessibilityTrusted
     @Published var confirmClear = false
-    @Published var automationChecked = false
+    @Published var automationResults: [String: String] = [:]
     @Published var draftApps: String
     @Published var draftDomains: String
 
@@ -173,6 +173,16 @@ private final class SettingsFlags: ObservableObject {
 
 @MainActor
 private struct SettingsContent: View {
+    private struct AutomationTarget: Identifiable {
+        let id: String
+        let name: String
+    }
+
+    private let automationTargets = [
+        AutomationTarget(id: CaptureBlocklist.chrome, name: "Chrome"),
+        AutomationTarget(id: Integrations.terminal, name: "Terminal"),
+        AutomationTarget(id: Integrations.iTerm, name: "iTerm2")
+    ]
     @ObservedObject var model: Coordinator
     @ObservedObject var preferences: Preferences
     @ObservedObject var flags: SettingsFlags
@@ -197,17 +207,31 @@ private struct SettingsContent: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Button("Request Automation for Running Apps") {
                             let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-                            if running.contains(CaptureBlocklist.chrome), preferences.blocklist.allows(app: CaptureBlocklist.chrome) {
-                                Integrations.requestAutomation(bundleID: CaptureBlocklist.chrome)
+                            let blocklist = preferences.blocklist
+                            var results: [String: String] = [:]
+                            for target in automationTargets {
+                                if !blocklist.allows(app: target.id) {
+                                    results[target.id] = "Excluded"
+                                } else if !running.contains(target.id) {
+                                    results[target.id] = "Open the app first"
+                                } else {
+                                    results[target.id] = Integrations.requestAutomation(bundleID: target.id)
+                                        ? "Access confirmed" : "Access not confirmed"
+                                }
                             }
-                            for id in ["com.apple.Terminal", "com.googlecode.iterm2"]
-                            where running.contains(id) && preferences.blocklist.allows(app: id) {
-                                Integrations.requestAutomation(bundleID: id)
-                            }
-                            flags.automationChecked = true
+                            flags.automationResults = results
                         }
-                        if flags.automationChecked {
-                            Text("Review any prompts, or check Privacy & Security → Automation.")
+                        if !flags.automationResults.isEmpty {
+                            Text("Last Automation check").font(.caption.bold())
+                            ForEach(automationTargets) { target in
+                                HStack {
+                                    Text(target.name)
+                                    Spacer()
+                                    Text(flags.automationResults[target.id] ?? "Not checked")
+                                        .foregroundStyle(.secondary)
+                                }.font(.caption)
+                            }
+                            Text("Review the macOS prompts or check Privacy & Security → Automation.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
@@ -241,6 +265,7 @@ private struct SettingsContent: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Button("Apply Exclusions") {
                             model.applyBlocklist(apps: flags.draftApps, domains: flags.draftDomains)
+                            flags.automationResults = [:]
                         }
                         .disabled(flags.draftApps == preferences.apps && flags.draftDomains == preferences.domains)
                         Button("Clear All Snapshots…", role: .destructive) { flags.confirmClear = true }
