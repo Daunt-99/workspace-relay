@@ -14,16 +14,30 @@ enum WorkspaceRestore {
             && (isDirectory.boolValue || URL(fileURLWithPath: path).pathExtension.lowercased() == "code-workspace")
     }
 
-    static func apply(_ snapshot: ProjectSnapshot) async -> [String] {
+    static func apply(_ original: ProjectSnapshot, blocklist: CaptureBlocklist) async -> [String] {
+        let snapshot = blocklist.filtered(original)
         var failures: [String] = []
         var openedWorkspaces = Set<WorkspaceKey>()
+        let terminalIDs = Set(snapshot.windows.map(\.bundleID)).intersection([Integrations.terminal, Integrations.iTerm])
+        var openDirectories: [String: Set<String>] = [:]
+        for id in terminalIDs {
+            openDirectories[id] = Set(Integrations.terminalDirectories(bundleID: id).map(RestoreReuse.directoryKey))
+        }
+        let openBrowserURLs: Set<URL> = snapshot.tabs.isEmpty ? [] : Set(
+            Integrations.chromeTabs(blockedDomains: blocklist.domains, includePresentation: false).map(\.url)
+        )
         for window in snapshot.windows {
             let exists = FileManager.default.fileExists(atPath: window.path)
             switch window.bundleID {
             case "com.apple.Terminal", "com.googlecode.iterm2":
                 let destination = exists ? window.path : snapshot.root
-                if !Integrations.openTerminal(bundleID: window.bundleID, directory: destination) {
-                    failures.append("Could not open " + window.bundleID)
+                let key = RestoreReuse.directoryKey(destination)
+                if openDirectories[window.bundleID]?.contains(key) != true {
+                    if Integrations.openTerminal(bundleID: window.bundleID, directory: destination) {
+                        openDirectories[window.bundleID, default: []].insert(key)
+                    } else {
+                        failures.append("Could not open " + window.bundleID)
+                    }
                 }
             case "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92":
                 let targets = EditorRestoreTargets(window: window, repoRoot: snapshot.root,
@@ -62,7 +76,7 @@ enum WorkspaceRestore {
         }
         // Preserve normal Chrome window groupings using their captured bounds.
         var browserGroups: [[SavedTab]] = []
-        for tab in snapshot.tabs {
+        for tab in RestoreReuse.missingTabs(snapshot.tabs, openURLs: openBrowserURLs) {
             if let index = browserGroups.firstIndex(where: { group in
                 guard let first = group.first else { return false }
                 return tab.windowID.map { first.windowID == $0 } ?? (first.windowID == nil && first.frame == tab.frame)

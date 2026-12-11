@@ -82,8 +82,11 @@ enum Integrations {
         }
     }
 
-    static func chromeTabs(blockedDomains: Set<String>) -> [CapturedTab] {
+    static func chromeTabs(blockedDomains: Set<String>, includePresentation: Bool = true) -> [CapturedTab] {
         let filter = ChromeCapturePrivacy.filterScript(blockedDomains: blockedDomains)
+        let bounds = includePresentation ? "bounds of browserWindow" : "{}"
+        let windowIdentifier = includePresentation ? "id of browserWindow" : "0"
+        let title = includePresentation ? "(title of browserTab)" : "\"" + "\""
         guard isRunning(chrome), let list = appleScript(filter + "\n" + """
         with timeout of 5 seconds
             tell application id "com.google.Chrome"
@@ -92,14 +95,14 @@ enum Integrations {
                     try
                         -- Check mode before reading any title, URL, ID, or bounds.
                         if (mode of browserWindow as text) is "normal" then
-                            set windowID to id of browserWindow
-                            set windowBounds to bounds of browserWindow
+                            set windowID to \(windowIdentifier)
+                            set windowBounds to \(bounds)
                             repeat with browserTab in tabs of browserWindow
                                 try
                                     set currentAddress to (URL of browserTab) as text
                                     -- The URL is needed to decide; do not read title for rejected tabs.
                                     if my allowedTabURL(currentAddress) then
-                                        set end of captures to {currentAddress, (title of browserTab), windowBounds, windowID}
+                                        set end of captures to {currentAddress, \(title), windowBounds, windowID}
                                     end if
                                 end try
                             end repeat
