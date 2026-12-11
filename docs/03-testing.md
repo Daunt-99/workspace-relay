@@ -15,7 +15,8 @@ does not inspect real browser tabs or editor files on a developer's machine.
 | Open a repo in VS Code and a second repo in Cursor | Separate projects after the debounce |
 | Focus a repo in Terminal and in iTerm2 with multiple tabs | Detected roots come from working directories, not shell history |
 | Open repo-matching tabs in Chrome and open unrelated normal and incognito tabs | Only attributed normal tabs appear on restore; inspect the SQLite snapshot for test private URLs |
-| Add a domain and an app to the blocklist | Subsequent snapshots exclude them and stored matching entries are purged |
+| Type a domain and app in the blocklist fields without applying | No capture policy or saved rows change while editing |
+| Click **Apply Exclusions** | Subsequent snapshots exclude the specified apps/domains and saved matches are purged |
 | Close test workspaces, restore from the menu, then via hotkey | Apps and saved files/dirs reopen; normal Chrome appears separately |
 | Save on a second monitor, disconnect it, then restore | Window positions are clamped to the main visible area |
 | Deny automation in a clean test account | App reports partial restore; other integrations remain usable |

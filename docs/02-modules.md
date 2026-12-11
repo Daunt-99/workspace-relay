@@ -16,8 +16,8 @@
   observations debounce independently; unchanged snapshots don't rewrite the database.
   An observed repeat visit refreshes last-active in the running UI, but only a changed
   workspace persists that timestamp. When capture isn't available, retained snapshots
-  are not erased. Exclusions prevent stored and restored access, and editing the
-  blocklist removes matching items already in the database. Chrome retrieves only
+  are not erased. Exclusions prevent stored and restored access, and clicking **Apply Exclusions** removes matching items already in the database.
+  Typing in the fields alone does not change capture or remove records. Chrome retrieves only
   normal-window tab metadata; domains are filtered before storage and scoring. Use
   the app blocklist or pause capture to avoid reading a supported app altogether.
 - **Restore** (`Sources/App/Restore.swift`): opens saved editor paths, separate
