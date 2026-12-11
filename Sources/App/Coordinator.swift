@@ -9,7 +9,7 @@ final class Coordinator: ObservableObject {
     @Published private(set) var restoring = false
     let preferences = Preferences()
     private var snapshots: [String: ProjectSnapshot] = [:]
-    private var pending: [String: (snapshot: ProjectSnapshot, changedAt: Date)] = [:]
+    private var pending: [String: (snapshot: ProjectSnapshot, debounce: SnapshotDebounce)] = [:]
     private var store: SnapshotStore?
     private var activeRoot: String?
     private var tabFocus = TabFocusTracker()
@@ -187,7 +187,9 @@ final class Coordinator: ObservableObject {
             } else if pending[project]?.snapshot.sameWorkspace(as: snapshot) == true {
                 pending[project]?.snapshot.lastActive = snapshot.lastActive
             } else {
-                pending[project] = (snapshot, now)
+                var debounce = pending[project]?.debounce ?? SnapshotDebounce(at: now)
+                debounce.recordChange(at: now)
+                pending[project] = (snapshot, debounce)
             }
         }
         flush(now: now)
@@ -196,7 +198,7 @@ final class Coordinator: ObservableObject {
 
     func flush(now: Date = Date(), force: Bool = false) {
         for (key, value) in Array(pending)
-        where force || now.timeIntervalSince(value.changedAt) >= preferences.snapshotSeconds {
+        where force || value.debounce.ready(at: now, quietSeconds: preferences.snapshotSeconds) {
             do {
                 try store?.saveIfChanged(value.snapshot)
                 snapshots[key] = value.snapshot
