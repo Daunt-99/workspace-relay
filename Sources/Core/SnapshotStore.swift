@@ -39,8 +39,14 @@ public final class SnapshotStore {
 
     public func all() throws -> [ProjectSnapshot] {
         try db.read { db in
-            try Data.fetchAll(db, sql: "SELECT body FROM snapshots ORDER BY last_active DESC, root")
-                .map { try JSONDecoder().decode(ProjectSnapshot.self, from: $0) }
+            try Row.fetchAll(db, sql: "SELECT last_active, body FROM snapshots ORDER BY last_active DESC, root")
+                .map { row in
+                    let body: Data = row["body"]
+                    let timestamp: Double = row["last_active"]
+                    var snapshot = try JSONDecoder().decode(ProjectSnapshot.self, from: body)
+                    snapshot.lastActive = Date(timeIntervalSince1970: timestamp)
+                    return snapshot
+                }
         }
     }
 
@@ -54,9 +60,20 @@ public final class SnapshotStore {
             let body = try JSONEncoder().encode(snapshot)
             try db.execute(sql: """
                 INSERT INTO snapshots (root, last_active, body) VALUES (?, ?, ?)
-                ON CONFLICT(root) DO UPDATE SET last_active = excluded.last_active, body = excluded.body
+                ON CONFLICT(root) DO UPDATE SET last_active = MAX(snapshots.last_active, excluded.last_active), body = excluded.body
                 """, arguments: [snapshot.root, snapshot.lastActive.timeIntervalSince1970, body])
             return true
+        }
+    }
+
+    /// Update only the index timestamp on a genuine project activation.
+    /// A project without a saved layout still waits for normal snapshot capture.
+    public func recordActivity(root: String, at date: Date) throws {
+        let timestamp = date.timeIntervalSince1970
+        guard timestamp.isFinite else { return }
+        try db.write { db in
+            try db.execute(sql: "UPDATE snapshots SET last_active = ? WHERE root = ? AND last_active < ?",
+                           arguments: [timestamp, root, timestamp])
         }
     }
 

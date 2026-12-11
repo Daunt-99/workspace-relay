@@ -15,8 +15,8 @@
 - **Storage** (`Sources/Core/SnapshotStore.swift` and `Coordinator.swift`): GRDB's
   SQLite database stores one rolling row per root in Application Support. Changed
   observations debounce independently; unchanged snapshots don't rewrite the database.
-  An observed repeat visit refreshes last-active in the running UI, but only a changed
-  workspace persists that timestamp. When capture isn't available, retained snapshots
+  A confirmed transition to a saved project updates its last-active time separately
+  without rewriting its captured layout. When capture isn't available, retained snapshots
   are not erased. Exclusions prevent stored and restored access, and clicking **Apply Exclusions** removes matching items already in the database.
   Typing in the fields alone does not change capture or remove records. Chrome retrieves only
   normal-window tab metadata; domains are filtered before storage and scoring. Use

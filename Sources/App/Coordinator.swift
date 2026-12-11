@@ -139,7 +139,11 @@ final class Coordinator: ObservableObject {
         if let next = focusedRoot, next != activeRoot {
             let prior = activeRoot
             activeRoot = next
-            if prior != nil, let saved = snapshots[next] { suggest(saved, now: now) }
+            if let saved = snapshots[next] {
+                do { try store?.recordActivity(root: next, at: now) }
+                catch { message = "Could not update the project’s last-active time." }
+                if prior != nil { suggest(saved, now: now) }
+            }
         }
         let rawTabs = applications.contains(CaptureBlocklist.chrome) && blocklist.allows(app: CaptureBlocklist.chrome)
             ? Integrations.chromeTabs(blockedDomains: blocklist.domains) : []
