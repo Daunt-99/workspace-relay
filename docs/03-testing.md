@@ -1,0 +1,25 @@
+# 3. Build and test
+
+```sh
+xcodegen generate
+xcodebuild -project WorkspaceRelay.xcodeproj -scheme WorkspaceRelay \
+  -destination 'platform=macOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO test
+```
+
+For live checks, run the signed-to-run-locally Debug app from Xcode with synthetic
+projects. macOS marks permissions by app identity: grant them manually. The workflow
+does not inspect real browser tabs or editor files on a developer's machine.
+
+| Check | Expected |
+|---|---|
+| Open a repo in VS Code and a second repo in Cursor | Separate projects after the debounce |
+| Focus a repo in Terminal and in iTerm2 with multiple tabs | Detected roots come from working directories, not shell history |
+| Open repo-matching tabs in Chrome and open unrelated normal and incognito tabs | Only attributed normal tabs appear on restore; inspect the SQLite snapshot for test private URLs |
+| Add a domain and an app to the blocklist | Subsequent snapshots exclude them and stored matching entries are purged |
+| Close test workspaces, restore from the menu, then via hotkey | Apps and saved files/dirs reopen; normal Chrome appears separately |
+| Save on a second monitor, disconnect it, then restore | Window positions are clamped to the main visible area |
+| Deny automation in a clean test account | App reports partial restore; other integrations remain usable |
+| Restore after closing a project and then switch between two known repos | Closed project stays restorable; switching prompts are rate-limited |
+
+For an isolated data wipe use Settings → Clear All Snapshots. Do not include
+screenshots, SQLite data, URLs or filesystem paths from real projects in GitHub.

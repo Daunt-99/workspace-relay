@@ -1,0 +1,63 @@
+name: WorkspaceRelay
+options:
+  deploymentTarget:
+    macOS: "13.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    exactVersion: 6.29.3
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
+targets:
+  WorkspaceCore:
+    type: framework
+    platform: macOS
+    sources: [Sources/Core]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.workspace-relay.core
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: GRDB
+        product: GRDB
+  WorkspaceRelay:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/App
+        excludes: [Info.plist, WorkspaceRelay.entitlements]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.workspace-relay.app
+        INFOPLIST_FILE: Sources/App/Info.plist
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: Sources/App/WorkspaceRelay.entitlements
+    dependencies:
+      - target: WorkspaceCore
+        embed: true
+      - package: Sparkle
+        product: Sparkle
+        embed: true
+  WorkspaceCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests/CoreTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.workspace-relay.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: WorkspaceCore
+schemes:
+  WorkspaceRelay:
+    build:
+      targets:
+        WorkspaceRelay: all
+    test:
+      targets:
+        - WorkspaceCoreTests
