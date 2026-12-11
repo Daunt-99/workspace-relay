@@ -213,7 +213,7 @@ final class Coordinator: ObservableObject {
         restoring = true
         message = "Restoring " + project.name + "…"
         Task { @MainActor in
-            let failures = await WorkspaceRestore.apply(preferences.blocklist.filtered(project))
+            let failures = await WorkspaceRestore.apply(project, blocklist: preferences.blocklist)
             captureNotBefore = Date().addingTimeInterval(5)
             restoring = false
             message = failures.isEmpty ? "Restored " + project.name : failures.joined(separator: " · ")

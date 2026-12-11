@@ -22,6 +22,7 @@ does not inspect real browser tabs or editor files on a developer's machine.
 | Save on a second monitor, disconnect it, then restore | Window positions are clamped to the main visible area |
 | Deny automation in a clean test account | App reports partial restore; other integrations remain usable |
 | Restore after closing a project and then switch between two known repos | Closed project stays restorable; switching prompts are rate-limited |
+| While a saved tab and cwd are already open, restore the same project again | Only missing normal Chrome URLs and terminal cwd sessions are opened; existing and incognito tabs are not moved |
 
 For an isolated data wipe use Settings → Clear All Snapshots. Do not include
 screenshots, SQLite data, URLs or filesystem paths from real projects in GitHub.
