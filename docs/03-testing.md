@@ -13,6 +13,7 @@ does not inspect real browser tabs or editor files on a developer's machine.
 | Check | Expected |
 |---|---|
 | Open a repo in VS Code and a second repo in Cursor | Separate projects after the debounce |
+| Open two recognized subfolder workspaces in one repo | One project; restore opens the saved workspace paths rather than replacing them with the Git root |
 | Focus a repo in Terminal and in iTerm2 with multiple tabs | Detected roots come from working directories, not shell history |
 | Open repo-matching tabs in Chrome and open unrelated normal and incognito tabs | Only attributed normal tabs appear on restore; inspect the SQLite snapshot for test private URLs |
 | Type a domain and app in the blocklist fields without applying | No capture policy or saved rows change while editing |

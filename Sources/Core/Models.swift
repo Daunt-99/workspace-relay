@@ -29,8 +29,10 @@ public struct SavedWindow: Codable, Equatable {
     public var title: String
     public var path: String
     public var frame: RelativeFrame?
-    public init(bundleID: String, title: String, path: String, frame: RelativeFrame?) {
+    public var workspacePath: String?
+    public init(bundleID: String, title: String, path: String, frame: RelativeFrame?, workspacePath: String? = nil) {
         self.bundleID = bundleID; self.title = title; self.path = path; self.frame = frame
+        self.workspacePath = workspacePath
     }
 }
 

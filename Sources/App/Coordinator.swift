@@ -103,7 +103,11 @@ final class Coordinator: ObservableObject {
         }
         func add(_ w: CapturedWindow, path: String) {
             guard let project = root(path, now: now) else { return }
-            let entry = SavedWindow(bundleID: w.bundleID, title: w.title, path: path, frame: DisplayGeometry.capture(w.frame))
+            let workspace = w.workspacePath.flatMap { candidate in
+                root(candidate, now: now) == project ? candidate : nil
+            }
+            let entry = SavedWindow(bundleID: w.bundleID, title: w.title, path: path,
+                                    frame: DisplayGeometry.capture(w.frame), workspacePath: workspace)
             if groups[project]?.contains(entry) != true { groups[project, default: []].append(entry) }
             if w.bundleID == front && w.isFocused && focusedRoot == nil { focusedRoot = project }
         }
