@@ -24,16 +24,22 @@ final class Coordinator: ObservableObject {
     private var subscriptions: Set<AnyCancellable> = []
     private var captureNotBefore = Date.distantPast
 
+    var storageAvailable: Bool { store != nil }
+
     init() {
         do {
             let dir = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                   appropriateFor: nil, create: true)
-            let database = try SnapshotStore(path: dir.appendingPathComponent("Workspace Relay/snapshots.sqlite").path)
-            store = database
-            try database.purge(preferences.blocklist)
-            snapshots = Dictionary(uniqueKeysWithValues: try database.all().map { ($0.root, $0) })
+            let loaded = try SnapshotStore.openForCapture(
+                path: dir.appendingPathComponent("Workspace Relay/snapshots.sqlite").path,
+                blocklist: preferences.blocklist
+            )
+            snapshots = Dictionary(uniqueKeysWithValues: loaded.snapshots.map { ($0.root, $0) })
+            store = loaded.store
             refresh()
-        } catch { message = "Could not open local storage: " + error.localizedDescription }
+        } catch {
+            message = "Local snapshot storage is unavailable. Capture is off until a successful restart."
+        }
 
         preferences.$paused.dropFirst().sink { [weak self] _ in
             Task { @MainActor in
@@ -45,7 +51,7 @@ final class Coordinator: ObservableObject {
     }
 
     func start() {
-        guard timer == nil else { return }
+        guard storageAvailable, timer == nil else { return }
         observer = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in Task { @MainActor in self?.capture() } }
@@ -67,8 +73,13 @@ final class Coordinator: ObservableObject {
             let clean = policy.filtered(old)
             snapshots[root] = clean.windows.isEmpty && clean.tabs.isEmpty ? nil : clean
         }
+        guard let store else {
+            message = "Exclusions saved. Stored entries could not be purged until local storage is available."
+            refresh()
+            return
+        }
         do {
-            try store?.purge(policy)
+            try store.purge(policy)
             message = stoppingRestore ? "Exclusions applied. Remaining restore work stopped." : "Exclusions applied."
         } catch {
             message = "Exclusions are active, but saved entries could not be purged."
@@ -90,7 +101,7 @@ final class Coordinator: ObservableObject {
 
     func capture() {
         let now = Date()
-        guard preferences.onboarded, !preferences.paused, !restoring, now >= captureNotBefore,
+        guard let store, preferences.onboarded, !preferences.paused, !restoring, now >= captureNotBefore,
               Integrations.accessibilityTrusted else { return }
         let blocklist = preferences.blocklist
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -143,7 +154,7 @@ final class Coordinator: ObservableObject {
             let prior = activeRoot
             activeRoot = next
             if let saved = snapshots[next] {
-                do { try store?.recordActivity(root: next, at: now) }
+                do { try store.recordActivity(root: next, at: now) }
                 catch { message = "Could not update the project’s last-active time." }
                 if prior != nil { suggest(saved, now: now) }
             }
@@ -204,10 +215,11 @@ final class Coordinator: ObservableObject {
     }
 
     func flush(now: Date = Date(), force: Bool = false) {
+        guard let store else { return }
         for (key, value) in Array(pending)
         where force || value.debounce.ready(at: now, quietSeconds: preferences.snapshotSeconds) {
             do {
-                try store?.saveIfChanged(value.snapshot)
+                try store.saveIfChanged(value.snapshot)
                 snapshots[key] = value.snapshot
                 pending[key] = nil
             } catch { message = "Could not save a snapshot: " + error.localizedDescription }
@@ -237,10 +249,14 @@ final class Coordinator: ObservableObject {
     }
 
     func clear() {
+        guard let store else {
+            message = "Could not clear snapshots: local storage is unavailable."
+            return
+        }
         let stoppingRestore = restoring
         restoreGate.invalidate()
         do {
-            try store?.clear()
+            try store.clear()
             pending.removeAll()
             snapshots.removeAll()
             tabFocus = TabFocusTracker()

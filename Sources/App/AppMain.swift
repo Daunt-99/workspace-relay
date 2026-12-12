@@ -108,7 +108,8 @@ private struct MenuContent: View {
                     .frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Workspace Relay").font(.headline)
-                    Text(preferences.paused ? "Capture paused" : "Your projects, ready to resume")
+                    Text(!model.storageAvailable ? "Local storage unavailable" :
+                            preferences.paused ? "Capture paused" : "Your projects, ready to resume")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -120,7 +121,9 @@ private struct MenuContent: View {
             if model.projects.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("No projects yet").font(.headline)
-                    Text("Open a Git repo in VS Code, Cursor, Terminal, or iTerm2. A snapshot appears after the capture interval.")
+                    Text(model.storageAvailable
+                         ? "Open a Git repo in VS Code, Cursor, Terminal, or iTerm2. A snapshot appears after the capture interval."
+                         : "Capture is off. Quit and reopen Workspace Relay after checking access to local storage.")
                         .font(.callout).foregroundStyle(.secondary)
                 }.padding(17).frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -149,6 +152,7 @@ private struct MenuContent: View {
             }
             HStack {
                 Button(preferences.paused ? "Resume Capture" : "Pause Capture") { preferences.paused.toggle() }
+                    .disabled(!model.storageAvailable)
                 Spacer()
                 if let checkForUpdates { Button("Check for Updates", action: checkForUpdates) }
                 Button("Quit") { NSApp.terminate(nil) }
@@ -195,6 +199,11 @@ private struct SettingsContent: View {
                     .font(.largeTitle.weight(.semibold))
                 Text("Snapshots stay on this Mac. Grant only the integrations you want to use.")
                     .foregroundStyle(.secondary)
+                if !model.storageAvailable {
+                    Label("Local snapshot storage is unavailable. Capture is off until a successful restart.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                }
                 GroupBox("Permissions") {
                     VStack(alignment: .leading, spacing: 9) {
                         Label(flags.trusted ? "Accessibility is enabled" : "Accessibility is required",
@@ -238,7 +247,7 @@ private struct SettingsContent: View {
                 }
                 if !preferences.onboarded {
                     Button("Start Capturing") { preferences.onboarded = true; model.capture() }
-                        .buttonStyle(.borderedProminent).disabled(!flags.trusted)
+                        .buttonStyle(.borderedProminent).disabled(!flags.trusted || !model.storageAvailable)
                 }
                 GroupBox("Capture and shortcuts") {
                     VStack(alignment: .leading, spacing: 8) {
@@ -252,7 +261,7 @@ private struct SettingsContent: View {
                             ForEach(["R", "P", "W"], id: \.self) { Text("⌃⌥⌘" + $0).tag($0) }
                         }
                         Toggle("Suggest a restore when I switch projects", isOn: $preferences.suggestions)
-                        Toggle("Pause capture", isOn: $preferences.paused)
+                        Toggle("Pause capture", isOn: $preferences.paused).disabled(!model.storageAvailable)
                     }.padding(6)
                 }
                 GroupBox("Never capture") {
@@ -261,7 +270,9 @@ private struct SettingsContent: View {
                             .font(.caption).foregroundStyle(.secondary)
                         TextField("App bundle IDs (com.google.Chrome)", text: $flags.draftApps)
                         TextField("Domains (example.com)", text: $flags.draftDomains)
-                        Text("Applying exclusions also removes matching items from saved snapshots.")
+                        Text(model.storageAvailable
+                             ? "Applying exclusions also removes matching items from saved snapshots."
+                             : "Exclusions will be saved now and applied to stored snapshots on a successful restart.")
                             .font(.caption).foregroundStyle(.secondary)
                         Button("Apply Exclusions") {
                             model.applyBlocklist(apps: flags.draftApps, domains: flags.draftDomains)
@@ -269,6 +280,7 @@ private struct SettingsContent: View {
                         }
                         .disabled(flags.draftApps == preferences.apps && flags.draftDomains == preferences.domains)
                         Button("Clear All Snapshots…", role: .destructive) { flags.confirmClear = true }
+                            .disabled(!model.storageAvailable)
                     }.padding(6)
                 }
             }.padding(20)

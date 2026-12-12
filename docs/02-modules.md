@@ -44,3 +44,7 @@ backups are separate protections. No snapshot data is used for software updates.
 
 Applying exclusions or clearing local snapshots invalidates pending restore work
 and older suggestions. Operations already sent to another app are not undone.
+
+If the database cannot be opened and filtered at startup, capture stays off
+for the session. The menu and Settings report that local storage is unavailable.
+The app does not fall back to transient snapshots or claim it cleared the database.
