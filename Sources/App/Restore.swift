@@ -19,27 +19,37 @@ enum WorkspaceRestore {
         var failures: [String] = []
         var openedWorkspaces = Set<WorkspaceKey>()
         let terminalIDs = Set(snapshot.windows.map(\.bundleID)).intersection([Integrations.terminal, Integrations.iTerm])
+        let terminalRootIsUsable = !terminalIDs.isEmpty && GitProject.root(for: snapshot.root) == snapshot.root
         var openDirectories: [String: Set<String>] = [:]
-        for id in terminalIDs {
+        for id in terminalIDs where terminalRootIsUsable {
             openDirectories[id] = Set(Integrations.terminalDirectories(bundleID: id).map(RestoreReuse.directoryKey))
         }
         let openBrowserURLs: Set<URL> = snapshot.tabs.isEmpty ? [] : Set(
             Integrations.chromeTabs(blockedDomains: blocklist.domains, includePresentation: false).map(\.url)
         )
         for window in snapshot.windows {
-            let exists = FileManager.default.fileExists(atPath: window.path)
             var expectedEditorDocument: String? = nil
+            var expectedTerminalDirectory: String? = nil
             switch window.bundleID {
             case "com.apple.Terminal", "com.googlecode.iterm2":
-                let destination = exists ? window.path : snapshot.root
-                let key = RestoreReuse.directoryKey(destination)
-                if openDirectories[window.bundleID]?.contains(key) != true {
-                    if Integrations.openTerminal(bundleID: window.bundleID, directory: destination) {
-                        openDirectories[window.bundleID, default: []].insert(key)
-                    } else {
-                        failures.append("Could not open " + window.bundleID)
-                    }
+                guard terminalRootIsUsable,
+                      let target = RestoreReuse.terminalTarget(savedDirectory: window.path, projectRoot: snapshot.root) else {
+                    failures.append("Terminal restore skipped: project folder is unavailable")
+                    continue
                 }
+                let directory = target.directory
+                if openDirectories[window.bundleID]?.contains(directory) != true {
+                    guard Integrations.openTerminal(bundleID: window.bundleID, directory: directory) else {
+                        failures.append("Could not open " + window.bundleID)
+                        continue
+                    }
+                    openDirectories[window.bundleID, default: []].insert(directory)
+                }
+                if target.usedProjectRootFallback {
+                    failures.append("Saved terminal folder unavailable; used the project folder")
+                    continue
+                }
+                expectedTerminalDirectory = directory
             case "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92":
                 let targets = EditorRestoreTargets(window: window, repoRoot: snapshot.root,
                                                    isAvailableWorkspace: isAvailableWorkspace)
@@ -65,12 +75,23 @@ enum WorkspaceRestore {
             }
             if let frame = DisplayGeometry.restore(window.frame) {
                 var placed = false
-                for attempt in 0..<6 {
+                for attempt in 0..<(expectedTerminalDirectory == nil ? 6 : 3) {
                     try? await Task.sleep(nanoseconds: 350_000_000)
+                    let matchingTitle: String
+                    if let directory = expectedTerminalDirectory {
+                        guard let title = RestoreReuse.terminalPlacementTitle(
+                            directory: directory, preferredTitle: window.title,
+                            sessions: Integrations.terminalSessions(bundleID: window.bundleID)
+                        ) else { continue }
+                        matchingTitle = title
+                    } else {
+                        matchingTitle = window.title
+                    }
                     if Integrations.setFrame(bundleID: window.bundleID,
-                                             matchingTitle: window.title,
+                                             matchingTitle: matchingTitle,
                                              matchingDocument: expectedEditorDocument,
-                                             allowSingleFallback: attempt >= 4, frame: frame) {
+                                             allowSingleFallback: expectedTerminalDirectory == nil && attempt >= 4,
+                                             frame: frame) {
                         placed = true
                         break
                     }
