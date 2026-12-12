@@ -37,6 +37,14 @@ public final class SnapshotStore {
         try migrator.migrate(db)
     }
 
+    /// Do not publish a usable store until startup privacy cleanup and reads succeed.
+    public static func openForCapture(path: String, blocklist: CaptureBlocklist) throws
+        -> (store: SnapshotStore, snapshots: [ProjectSnapshot]) {
+        let store = try SnapshotStore(path: path)
+        try store.purge(blocklist)
+        return (store, try store.all())
+    }
+
     public func all() throws -> [ProjectSnapshot] {
         try db.read { db in
             try Row.fetchAll(db, sql: "SELECT root, last_active, body FROM snapshots ORDER BY last_active DESC, root")
