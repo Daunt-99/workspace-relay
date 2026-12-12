@@ -3,10 +3,12 @@ import Foundation
 public struct RestoreWindowIdentity {
     public let title: String
     public let documentPath: String?
+    public let workspacePath: String?
 
-    public init(title: String, documentPath: String?) {
+    public init(title: String, documentPath: String?, workspacePath: String? = nil) {
         self.title = title
         self.documentPath = documentPath
+        self.workspacePath = workspacePath
     }
 }
 
@@ -37,6 +39,26 @@ public enum RestoreWindowMatch {
         guard allowSingleFallback, candidates.count == 1,
               expectedDocument == nil || candidateDocuments[0] == nil else { return nil }
         return 0
+    }
+
+    /// For an editor, do not position a window unless its identity is verified.
+    /// A title can break a tie between verified matches but cannot create one.
+    public static func selectEditor(
+        from candidates: [RestoreWindowIdentity], title: String?, documentPath: String?, workspacePath: String?
+    ) -> Int? {
+        func canonical(_ path: String) -> String {
+            URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+        }
+        let expected = (documentPath ?? workspacePath).map(canonical)
+        guard let expected else { return nil }
+        let matches = candidates.indices.filter { index in
+            let observed = documentPath == nil ? candidates[index].workspacePath : candidates[index].documentPath
+            return observed.map(canonical) == expected
+        }
+        if matches.count == 1 { return matches.first }
+        guard let title, !title.isEmpty else { return nil }
+        let titled = matches.filter { candidates[$0].title == title }
+        return titled.count == 1 ? titled.first : nil
     }
 
     private static func normalized(_ path: String) -> String {

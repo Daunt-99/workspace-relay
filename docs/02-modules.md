@@ -48,3 +48,9 @@ and older suggestions. Operations already sent to another app are not undone.
 If the database cannot be opened and filtered at startup, capture stays off
 for the session. The menu and Settings report that local storage is unavailable.
 The app does not fall back to transient snapshots or claim it cleared the database.
+
+Editor restore resolves saved paths to their current local targets and verifies
+that each still belongs to the same Git checkout, including linked worktrees.
+An unavailable workspace can fall back to a verified project root; an unavailable
+document is reported rather than opened. Window positions are applied only when
+the editor window's document or workspace identity can be verified.

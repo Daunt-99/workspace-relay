@@ -199,7 +199,7 @@ enum Integrations {
 
     @discardableResult
     static func setFrame(bundleID: String, matchingTitle: String?, matchingDocument: String?,
-                         allowSingleFallback: Bool, frame: CGRect) -> Bool {
+                         matchingWorkspace: String?, frame: CGRect) -> Bool {
         guard accessibilityTrusted, supportedBundleIDs.contains(bundleID), bundleID != chrome,
               !frame.isNull, frame.width > 0, frame.height > 0,
               let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return false }
@@ -207,14 +207,22 @@ enum Integrations {
         AXUIElementSetMessagingTimeout(application, 0.35)
         let allWindows: [AXUIElement] = attribute(application, kAXWindowsAttribute) ?? []
         let windows = allWindows.filter { (attribute($0, kAXRoleAttribute) as String?) == kAXWindowRole }
+        let workspaces = matchingWorkspace == nil ? [:] : editorWorkspacePaths(bundleID: bundleID)
         let identities = windows.map { window in
             let title: String = attribute(window, kAXTitleAttribute) ?? ""
             let rawDocument: String? = matchingDocument == nil ? nil : attribute(window, kAXDocumentAttribute)
-            return RestoreWindowIdentity(title: title, documentPath: rawDocument.flatMap(localPath))
+            return RestoreWindowIdentity(title: title, documentPath: rawDocument.flatMap(localPath),
+                                         workspacePath: uniqueWorkspace(title: title, candidates: workspaces))
         }
-        guard let index = RestoreWindowMatch.select(from: identities, title: matchingTitle,
-                                                    documentPath: matchingDocument,
-                                                    allowSingleFallback: allowSingleFallback) else { return false }
+        let index: Int?
+        if editors.contains(bundleID) {
+            index = RestoreWindowMatch.selectEditor(from: identities, title: matchingTitle,
+                                                    documentPath: matchingDocument, workspacePath: matchingWorkspace)
+        } else {
+            index = RestoreWindowMatch.select(from: identities, title: matchingTitle,
+                                              documentPath: nil, allowSingleFallback: false)
+        }
+        guard let index else { return false }
         let target = windows[index]
         var origin = frame.origin
         var size = frame.size
