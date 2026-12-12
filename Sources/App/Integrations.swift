@@ -126,7 +126,11 @@ enum Integrations {
     }
 
     static func terminalSessions(bundleID: String) -> [TerminalSessionEvidence] {
-        guard isRunning(bundleID) else { return [] }
+        terminalCapture(bundleID: bundleID).sessions
+    }
+
+    static func terminalCapture(bundleID: String) -> TerminalCaptureOutcome {
+        guard isRunning(bundleID) else { return .unavailable }
         let script: String
         switch bundleID {
         case terminal:
@@ -134,7 +138,11 @@ enum Integrations {
             with timeout of 5 seconds
                 tell application id "com.apple.Terminal"
                     set captures to {}
-                    repeat with terminalWindow in windows
+                    set anyReadFailure to false
+                    set listedWindows to every window
+                    set expectedWindows to count of listedWindows
+                    repeat with terminalWindow in listedWindows
+                        set rowsBeforeWindow to count of captures
                         try
                             set terminalWindowTitle to name of terminalWindow
                             set selectedTTY to tty of selected tab of terminalWindow
@@ -142,11 +150,16 @@ enum Integrations {
                                 try
                                     set sessionTTY to tty of terminalTab
                                     set end of captures to {"", sessionTTY, terminalWindowTitle, (sessionTTY is selectedTTY)}
+                                on error
+                                    set anyReadFailure to true
                                 end try
                             end repeat
+                        on error
+                            set anyReadFailure to true
                         end try
+                        if (count of captures) is rowsBeforeWindow then set anyReadFailure to true
                     end repeat
-                    return captures
+                    return {expectedWindows, anyReadFailure, captures}
                 end tell
             end timeout
             """
@@ -155,11 +168,16 @@ enum Integrations {
             with timeout of 5 seconds
                 tell application id "com.googlecode.iterm2"
                     set captures to {}
-                    repeat with terminalWindow in windows
+                    set anyReadFailure to false
+                    set listedWindows to every window
+                    set expectedWindows to count of listedWindows
+                    repeat with terminalWindow in listedWindows
+                        set rowsBeforeWindow to count of captures
                         try
                             set terminalWindowTitle to name of terminalWindow
                             set selectedTTY to tty of current session of terminalWindow
                         on error
+                            set anyReadFailure to true
                             set terminalWindowTitle to ""
                             set selectedTTY to ""
                         end try
@@ -175,18 +193,24 @@ enum Integrations {
                                     end tell
                                     set sessionTTY to tty of terminalSession
                                     set end of captures to {sessionPath, sessionTTY, terminalWindowTitle, (sessionTTY is selectedTTY)}
+                                on error
+                                    set anyReadFailure to true
                                 end try
                             end repeat
                         end repeat
+                        if (count of captures) is rowsBeforeWindow then set anyReadFailure to true
                     end repeat
-                    return captures
+                    return {expectedWindows, anyReadFailure, captures}
                 end tell
             end timeout
             """
-        default: return []
+        default: return .unavailable
         }
-        guard let rows = appleScript(script) else { return [] }
-        return descriptorItems(rows).compactMap { row in
+        guard let payload = appleScript(script), payload.numberOfItems == 3,
+              let count = payload.atIndex(1), let hadReadFailure = payload.atIndex(2),
+              let rawList = payload.atIndex(3) else { return .unavailable }
+        let rows = descriptorItems(rawList)
+        let sessions: [TerminalSessionEvidence] = rows.compactMap { row in
             let reportedPath = row.atIndex(1)?.stringValue
             let tty = row.atIndex(2)?.stringValue
             guard let path = reportedPath.flatMap(localPath) ?? tty.flatMap(ttyWorkingDirectory) else { return nil }
@@ -195,6 +219,8 @@ enum Integrations {
                 isSelected: row.atIndex(4)?.booleanValue ?? false
             )
         }
+        return TerminalCaptureOutcome(sessions: sessions, reportedWindows: Int(count.int32Value),
+                                      rawSessionCount: rows.count, hadReadFailure: hadReadFailure.booleanValue)
     }
 
     @discardableResult

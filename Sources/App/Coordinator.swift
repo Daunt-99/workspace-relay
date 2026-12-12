@@ -109,10 +109,10 @@ final class Coordinator: ObservableObject {
         let windows = Integrations.windows(excluding: blocklist.apps)
         var groups: [String: [SavedWindow]] = [:]
         var focusedRoot: String?
-        var terminals: [String: [TerminalSessionEvidence]] = [:]
+        var terminals: [String: TerminalCaptureOutcome] = [:]
         for id in ["com.apple.Terminal", "com.googlecode.iterm2"]
         where applications.contains(id) && blocklist.allows(app: id) {
-            terminals[id] = Integrations.terminalSessions(bundleID: id)
+            terminals[id] = Integrations.terminalCapture(bundleID: id)
         }
         func add(_ w: CapturedWindow, path: String) {
             guard let project = root(path, now: now) else { return }
@@ -132,7 +132,8 @@ final class Coordinator: ObservableObject {
                 add(window, path: workspace)
             }
         }
-        for (id, sessions) in terminals {
+        for (id, terminal) in terminals {
+            let sessions = terminal.sessions
             let appWindows = windows.filter { $0.bundleID == id }
             let focus = appWindows.first(where: \.isFocused)
             let selected = sessions.first(where: { $0.isSelected && $0.windowTitle == focus?.title })
@@ -189,14 +190,17 @@ final class Coordinator: ObservableObject {
 
         // A closed or hidden workspace is not an empty workspace. Only replace
         // slices we could observe while the project is present.
+        let incompleteTerminals = Set(terminals.compactMap { $0.value.isComplete ? nil : $0.key })
         for (project, projectWindows) in groups {
             let old = pending[project]?.snapshot ?? snapshots[project]
-            let sorted = projectWindows.sorted { ($0.bundleID, $0.path, $0.title) < ($1.bundleID, $1.path, $1.title) }
-            let absentApps = old?.windows.filter { !applications.contains($0.bundleID) } ?? []
+            let reconciledWindows = WindowCaptureMerge.keepingUnobservedWindows(
+                observed: projectWindows, previous: old?.windows ?? [], runningApps: applications,
+                incompleteApps: incompleteTerminals, blocklist: blocklist
+            )
             let visibleTabs = attributed[project] ?? []
             let snapshot = blocklist.filtered(ProjectSnapshot(
                 root: project, lastActive: focusedRoot == project ? now : (old?.lastActive ?? now),
-                windows: (sorted + absentApps).sorted { ($0.bundleID, $0.path, $0.title) < ($1.bundleID, $1.path, $1.title) },
+                windows: reconciledWindows,
                 tabs: visibleTabs.isEmpty ? old?.tabs ?? [] : visibleTabs
             ))
             if let existing = snapshots[project], existing.sameWorkspace(as: snapshot) {
