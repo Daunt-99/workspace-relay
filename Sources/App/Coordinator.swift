@@ -95,7 +95,7 @@ final class Coordinator: ObservableObject {
         let windows = Integrations.windows(excluding: blocklist.apps)
         var groups: [String: [SavedWindow]] = [:]
         var focusedRoot: String?
-        var terminals: [String: [CapturedTerminalSession]] = [:]
+        var terminals: [String: [TerminalSessionEvidence]] = [:]
         for id in ["com.apple.Terminal", "com.googlecode.iterm2"]
         where applications.contains(id) && blocklist.allows(app: id) {
             terminals[id] = Integrations.terminalSessions(bundleID: id)

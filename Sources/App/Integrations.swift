@@ -20,12 +20,6 @@ struct CapturedTab {
     var windowID: Int? = nil
 }
 
-struct CapturedTerminalSession {
-    let directory: String
-    let windowTitle: String
-    let isSelected: Bool
-}
-
 /// macOS-only adapters. Chrome is deliberately never enumerated by AX: it would expose
 /// incognito window titles before Chromium can positively identify the window mode.
 @MainActor
@@ -131,7 +125,7 @@ enum Integrations {
         }
     }
 
-    static func terminalSessions(bundleID: String) -> [CapturedTerminalSession] {
+    static func terminalSessions(bundleID: String) -> [TerminalSessionEvidence] {
         guard isRunning(bundleID) else { return [] }
         let script: String
         switch bundleID {
@@ -196,7 +190,7 @@ enum Integrations {
             let reportedPath = row.atIndex(1)?.stringValue
             let tty = row.atIndex(2)?.stringValue
             guard let path = reportedPath.flatMap(localPath) ?? tty.flatMap(ttyWorkingDirectory) else { return nil }
-            return CapturedTerminalSession(
+            return TerminalSessionEvidence(
                 directory: path, windowTitle: row.atIndex(3)?.stringValue ?? "",
                 isSelected: row.atIndex(4)?.booleanValue ?? false
             )
