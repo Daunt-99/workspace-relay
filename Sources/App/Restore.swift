@@ -14,7 +14,10 @@ enum WorkspaceRestore {
             && (isDirectory.boolValue || URL(fileURLWithPath: path).pathExtension.lowercased() == "code-workspace")
     }
 
-    static func apply(_ original: ProjectSnapshot, blocklist: CaptureBlocklist) async -> [String] {
+    static func apply(
+        _ original: ProjectSnapshot, blocklist: CaptureBlocklist, canContinue: () -> Bool
+    ) async -> [String] {
+        guard canContinue() else { return [] }
         let snapshot = blocklist.filtered(original)
         var failures: [String] = []
         var openedWorkspaces = Set<WorkspaceKey>()
@@ -28,6 +31,7 @@ enum WorkspaceRestore {
             Integrations.chromeTabs(blockedDomains: blocklist.domains, includePresentation: false).map(\.url)
         )
         for window in snapshot.windows {
+            guard canContinue() else { return failures }
             var expectedEditorDocument: String? = nil
             var expectedTerminalDirectory: String? = nil
             switch window.bundleID {
@@ -77,6 +81,7 @@ enum WorkspaceRestore {
                 var placed = false
                 for attempt in 0..<(expectedTerminalDirectory == nil ? 6 : 3) {
                     try? await Task.sleep(nanoseconds: 350_000_000)
+                    guard canContinue() else { return failures }
                     let matchingTitle: String
                     if let directory = expectedTerminalDirectory {
                         guard let title = RestoreReuse.terminalPlacementTitle(
@@ -100,6 +105,7 @@ enum WorkspaceRestore {
             }
         }
         // Preserve normal Chrome window groupings using their captured bounds.
+        guard canContinue() else { return failures }
         var browserGroups: [[SavedTab]] = []
         for tab in RestoreReuse.missingTabs(snapshot.tabs, openURLs: openBrowserURLs) {
             if let index = browserGroups.firstIndex(where: { group in
@@ -110,6 +116,7 @@ enum WorkspaceRestore {
             } else { browserGroups.append([tab]) }
         }
         for group in browserGroups {
+            guard canContinue() else { return failures }
             if !Integrations.reopenChrome(group.map(\.url), frame: DisplayGeometry.restore(group.first?.frame)) {
                 failures.append("Could not reopen Chrome tabs")
             }

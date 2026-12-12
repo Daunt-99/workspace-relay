@@ -18,6 +18,7 @@ final class Coordinator: ObservableObject {
     private var checkedRemotes: Set<String> = []
     private var promptsAfter = Date()
     private var currentSuggestion: NSAlert?
+    private var restoreGate = RestoreRunGate()
     private var timer: Timer?
     private var observer: NSObjectProtocol?
     private var subscriptions: Set<AnyCancellable> = []
@@ -55,6 +56,8 @@ final class Coordinator: ObservableObject {
 
     func applyBlocklist(apps: String, domains: String) {
         guard apps != preferences.apps || domains != preferences.domains else { return }
+        let stoppingRestore = restoring
+        restoreGate.invalidate()
         preferences.apps = apps
         preferences.domains = domains
         let policy = preferences.blocklist
@@ -66,7 +69,7 @@ final class Coordinator: ObservableObject {
         }
         do {
             try store?.purge(policy)
-            message = "Exclusions applied."
+            message = stoppingRestore ? "Exclusions applied. Remaining restore work stopped." : "Exclusions applied."
         } catch {
             message = "Exclusions are active, but saved entries could not be purged."
         }
@@ -213,14 +216,18 @@ final class Coordinator: ObservableObject {
 
     func restore(_ project: ProjectSnapshot) {
         guard !restoring else { return }
+        guard let saved = snapshots[project.root] else { message = "That project no longer has a saved workspace."; return }
         guard Integrations.accessibilityTrusted else { message = "Grant Accessibility permission before restoring."; return }
+        let ticket = restoreGate.issue()
         restoring = true
-        message = "Restoring " + project.name + "…"
+        message = "Restoring " + saved.name + "…"
         Task { @MainActor in
-            let failures = await WorkspaceRestore.apply(project, blocklist: preferences.blocklist)
+            let failures = await WorkspaceRestore.apply(saved, blocklist: preferences.blocklist,
+                                                        canContinue: { self.restoreGate.isCurrent(ticket) })
             captureNotBefore = Date().addingTimeInterval(5)
             restoring = false
-            message = failures.isEmpty ? "Restored " + project.name : failures.joined(separator: " · ")
+            guard restoreGate.isCurrent(ticket) else { return }
+            message = failures.isEmpty ? "Restored " + saved.name : failures.joined(separator: " · ")
         }
     }
 
@@ -230,13 +237,15 @@ final class Coordinator: ObservableObject {
     }
 
     func clear() {
+        let stoppingRestore = restoring
+        restoreGate.invalidate()
         do {
             try store?.clear()
             pending.removeAll()
             snapshots.removeAll()
             tabFocus = TabFocusTracker()
             refresh()
-            message = "Local snapshots cleared."
+            message = stoppingRestore ? "Local snapshots cleared. Remaining restore work stopped." : "Local snapshots cleared."
         } catch { message = "Could not clear local snapshots." }
     }
 
@@ -249,12 +258,21 @@ final class Coordinator: ObservableObject {
         alert.addButton(withTitle: "Restore")
         alert.addButton(withTitle: "Not now")
         currentSuggestion = alert
+        let ticket = restoreGate.issue()
+        let expectedRoot = project.root
         // Schedule outside the AX observation callback.
         Task { @MainActor in
-            guard !restoring, activeRoot == project.root else { currentSuggestion = nil; return }
+            defer { currentSuggestion = nil }
+            @MainActor func currentTarget() -> ProjectSnapshot? {
+                restoreGate.suggestedSnapshot(ticket: ticket, expectedRoot: expectedRoot,
+                    activeRoot: activeRoot, current: snapshots[expectedRoot],
+                    suggestionsEnabled: preferences.suggestions && !preferences.paused && !restoring)
+            }
+            guard currentTarget() != nil else { return }
             NSApp.activate(ignoringOtherApps: true)
-            if alert.runModal() == .alertFirstButtonReturn { restore(project) }
-            currentSuggestion = nil
+            if alert.runModal() == .alertFirstButtonReturn, let target = currentTarget() {
+                restore(target)
+            }
         }
     }
 }

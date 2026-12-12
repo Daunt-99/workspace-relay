@@ -41,3 +41,6 @@ existing window prevents a reliable AX match, geometry may not be applied.
 The SQLite contents may contain local paths and normal browser URLs; they are not
 additionally encrypted by the app. File permissions, FileVault and operating system
 backups are separate protections. No snapshot data is used for software updates.
+
+Applying exclusions or clearing local snapshots invalidates pending restore work
+and older suggestions. Operations already sent to another app are not undone.
