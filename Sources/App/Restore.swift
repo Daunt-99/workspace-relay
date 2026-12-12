@@ -8,12 +8,6 @@ enum WorkspaceRestore {
         let path: String
     }
 
-    private static func isAvailableWorkspace(_ path: String) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
-            && (isDirectory.boolValue || URL(fileURLWithPath: path).pathExtension.lowercased() == "code-workspace")
-    }
-
     static func apply(
         _ original: ProjectSnapshot, blocklist: CaptureBlocklist, canContinue: () -> Bool
     ) async -> [String] {
@@ -33,6 +27,7 @@ enum WorkspaceRestore {
         for window in snapshot.windows {
             guard canContinue() else { return failures }
             var expectedEditorDocument: String? = nil
+            var expectedEditorWorkspace: String? = nil
             var expectedTerminalDirectory: String? = nil
             switch window.bundleID {
             case "com.apple.Terminal", "com.googlecode.iterm2":
@@ -55,31 +50,44 @@ enum WorkspaceRestore {
                 }
                 expectedTerminalDirectory = directory
             case "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92":
-                let targets = EditorRestoreTargets(window: window, repoRoot: snapshot.root,
-                                                   isAvailableWorkspace: isAvailableWorkspace)
-                expectedEditorDocument = targets.document
+                guard let targets = EditorRestoreTargetResolver.resolve(window: window, repoRoot: snapshot.root) else {
+                    failures.append("Editor restore skipped: project folder is unavailable")
+                    continue
+                }
+                if let unavailable = targets.unavailableWorkspace {
+                    failures.append("Editor workspace missing or outside the project: "
+                                    + URL(fileURLWithPath: unavailable).lastPathComponent
+                                    + "; using " + URL(fileURLWithPath: targets.workspace).lastPathComponent)
+                }
                 let key = WorkspaceKey(bundleID: window.bundleID, path: targets.workspace)
-                if openedWorkspaces.insert(key).inserted {
-                    if let prior = window.workspacePath, prior != targets.workspace {
-                        failures.append("Workspace unavailable; used " + URL(fileURLWithPath: targets.workspace).lastPathComponent)
-                    }
-                    if !Integrations.openEditor(bundleID: window.bundleID, path: targets.workspace) {
+                if !openedWorkspaces.contains(key) {
+                    guard Integrations.openEditor(bundleID: window.bundleID, path: targets.workspace) else {
                         failures.append("Could not open " + URL(fileURLWithPath: targets.workspace).lastPathComponent)
+                        continue
                     }
+                    openedWorkspaces.insert(key)
+                }
+                if let unavailable = targets.unavailableDocument {
+                    failures.append("Editor file missing or outside the project: " + URL(fileURLWithPath: unavailable).lastPathComponent)
+                    continue
                 }
                 if let document = targets.document {
-                    let name = URL(fileURLWithPath: document).lastPathComponent
-                    if !FileManager.default.fileExists(atPath: document) {
-                        failures.append("Missing editor file: " + name)
-                    } else if !Integrations.openEditor(bundleID: window.bundleID, path: document) {
-                        failures.append("Could not reopen " + name)
+                    guard Integrations.openEditor(bundleID: window.bundleID, path: document) else {
+                        failures.append("Could not reopen " + URL(fileURLWithPath: document).lastPathComponent)
+                        continue
                     }
+                    expectedEditorDocument = document
+                } else if targets.unavailableWorkspace != nil {
+                    // The fallback window is not the window that was saved.
+                    continue
+                } else {
+                    expectedEditorWorkspace = targets.workspace
                 }
             default: continue
             }
             if let frame = DisplayGeometry.restore(window.frame) {
                 var placed = false
-                for attempt in 0..<(expectedTerminalDirectory == nil ? 6 : 3) {
+                for _ in 0..<(expectedTerminalDirectory == nil ? 6 : 3) {
                     try? await Task.sleep(nanoseconds: 350_000_000)
                     guard canContinue() else { return failures }
                     let matchingTitle: String
@@ -95,8 +103,7 @@ enum WorkspaceRestore {
                     if Integrations.setFrame(bundleID: window.bundleID,
                                              matchingTitle: matchingTitle,
                                              matchingDocument: expectedEditorDocument,
-                                             allowSingleFallback: expectedTerminalDirectory == nil && attempt >= 4,
-                                             frame: frame) {
+                                             matchingWorkspace: expectedEditorWorkspace, frame: frame) {
                         placed = true
                         break
                     }

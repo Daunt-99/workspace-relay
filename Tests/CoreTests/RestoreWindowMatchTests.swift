@@ -25,6 +25,21 @@ final class RestoreWindowMatchTests: XCTestCase {
                                                documentPath: "/repo/main.swift", allowSingleFallback: true))
     }
 
+    func testEditorPlacementRequiresVerifiedDocumentOrWorkspaceIdentity() {
+        let missingIdentity = RestoreWindowIdentity(title: "same title", documentPath: nil)
+        let other = RestoreWindowIdentity(title: "same title", documentPath: "/outside/file", workspacePath: "/outside")
+        let document = RestoreWindowIdentity(title: "changed title", documentPath: "/repo/file")
+        let workspace = RestoreWindowIdentity(title: "changed title", documentPath: nil, workspacePath: "/repo")
+        XCTAssertNil(RestoreWindowMatch.selectEditor(from: [missingIdentity, other], title: "same title",
+                                                      documentPath: "/repo/file", workspacePath: nil))
+        XCTAssertEqual(RestoreWindowMatch.selectEditor(from: [other, document], title: "same title",
+                                                        documentPath: "/repo/file", workspacePath: nil), 1)
+        XCTAssertNil(RestoreWindowMatch.selectEditor(from: [other], title: "same title",
+                                                      documentPath: nil, workspacePath: "/repo"))
+        XCTAssertEqual(RestoreWindowMatch.selectEditor(from: [other, workspace], title: "same title",
+                                                        documentPath: nil, workspacePath: "/repo"), 1)
+    }
+
     func testMissingAXDocumentRetainsConservativeFallback() {
         let a = RestoreWindowIdentity(title: "new title", documentPath: nil)
         XCTAssertNil(RestoreWindowMatch.select(from: [a, a], title: "new title",
