@@ -87,7 +87,7 @@ enum WorkspaceRestore {
             }
             if let frame = DisplayGeometry.restore(window.frame) {
                 var placed = false
-                for _ in 0..<3 {
+                for _ in 0..<(expectedTerminalDirectory == nil ? 6 : 3) {
                     try? await Task.sleep(nanoseconds: 350_000_000)
                     guard canContinue() else { return failures }
                     let matchingTitle: String
