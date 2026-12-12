@@ -39,11 +39,12 @@ public final class SnapshotStore {
 
     public func all() throws -> [ProjectSnapshot] {
         try db.read { db in
-            try Row.fetchAll(db, sql: "SELECT last_active, body FROM snapshots ORDER BY last_active DESC, root")
-                .map { row in
+            try Row.fetchAll(db, sql: "SELECT root, last_active, body FROM snapshots ORDER BY last_active DESC, root")
+                .compactMap { row in
+                    let root: String = row["root"]
                     let body: Data = row["body"]
                     let timestamp: Double = row["last_active"]
-                    var snapshot = try JSONDecoder().decode(ProjectSnapshot.self, from: body)
+                    guard var snapshot = Self.decode(body, for: root) else { return nil }
                     snapshot.lastActive = Date(timeIntervalSince1970: timestamp)
                     return snapshot
                 }
@@ -54,7 +55,7 @@ public final class SnapshotStore {
     public func saveIfChanged(_ snapshot: ProjectSnapshot) throws -> Bool {
         try db.write { db in
             if let old = try Data.fetchOne(db, sql: "SELECT body FROM snapshots WHERE root = ?", arguments: [snapshot.root]),
-               try JSONDecoder().decode(ProjectSnapshot.self, from: old).sameWorkspace(as: snapshot) {
+               Self.decode(old, for: snapshot.root)?.sameWorkspace(as: snapshot) == true {
                 return false
             }
             let body = try JSONEncoder().encode(snapshot)
@@ -79,17 +80,31 @@ public final class SnapshotStore {
 
     public func purge(_ blocklist: CaptureBlocklist) throws {
         try db.write { db in
-            let rows = try Data.fetchAll(db, sql: "SELECT body FROM snapshots")
-            for body in rows {
-                let snapshot = try JSONDecoder().decode(ProjectSnapshot.self, from: body)
-                let clean = blocklist.filtered(snapshot)
-                if clean.windows.isEmpty && clean.tabs.isEmpty {
-                    try db.execute(sql: "DELETE FROM snapshots WHERE root = ?", arguments: [clean.root])
-                } else if !snapshot.sameWorkspace(as: clean) {
-                    try db.execute(sql: "UPDATE snapshots SET body = ? WHERE root = ?", arguments: [JSONEncoder().encode(clean), clean.root])
+            let rows = try Row.fetchAll(db, sql: "SELECT root, body FROM snapshots")
+            for row in rows {
+                let root: String = row["root"]
+                let body: Data = row["body"]
+                // An invalid payload cannot be checked against the exclusions.
+                // Remove it rather than rolling back purges for healthy projects.
+                let original = Self.decode(body, for: root)
+                let filtered = original.map(blocklist.filtered)
+                if let original, let filtered, !filtered.windows.isEmpty || !filtered.tabs.isEmpty {
+                    if !original.sameWorkspace(as: filtered) {
+                        try db.execute(sql: "UPDATE snapshots SET body = ? WHERE root = ?",
+                                       arguments: [JSONEncoder().encode(filtered), root])
+                    }
+                } else {
+                    try db.execute(sql: "DELETE FROM snapshots WHERE root = ?", arguments: [root])
                 }
             }
         }
+    }
+
+    // SQLite is authoritative about which project owns each serialized payload.
+    private static func decode(_ body: Data, for root: String) -> ProjectSnapshot? {
+        guard let snapshot = try? JSONDecoder().decode(ProjectSnapshot.self, from: body),
+              snapshot.root == root else { return nil }
+        return snapshot
     }
 
     public func clear() throws { try db.write { try $0.execute(sql: "DELETE FROM snapshots") } }
