@@ -106,7 +106,8 @@ final class Coordinator: ObservableObject {
         let blocklist = preferences.blocklist
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let applications = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        let windows = Integrations.windows(excluding: blocklist.apps)
+        let windowCapture = Integrations.windowCapture(excluding: blocklist.apps)
+        let windows = windowCapture.windows
         var groups: [String: [SavedWindow]] = [:]
         var focusedRoot: String?
         var terminals: [String: TerminalCaptureOutcome] = [:]
@@ -190,12 +191,14 @@ final class Coordinator: ObservableObject {
 
         // A closed or hidden workspace is not an empty workspace. Only replace
         // slices we could observe while the project is present.
-        let incompleteTerminals = Set(terminals.compactMap { $0.value.isComplete ? nil : $0.key })
+        let incompleteApps = windowCapture.incompleteEditors.union(
+            terminals.compactMap { $0.value.isComplete ? nil : $0.key }
+        )
         for (project, projectWindows) in groups {
             let old = pending[project]?.snapshot ?? snapshots[project]
             let reconciledWindows = WindowCaptureMerge.keepingUnobservedWindows(
                 observed: projectWindows, previous: old?.windows ?? [], runningApps: applications,
-                incompleteApps: incompleteTerminals, blocklist: blocklist
+                incompleteApps: incompleteApps, blocklist: blocklist
             )
             let visibleTabs = attributed[project] ?? []
             let snapshot = blocklist.filtered(ProjectSnapshot(
