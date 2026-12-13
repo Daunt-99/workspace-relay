@@ -51,28 +51,60 @@ enum Integrations {
     }
 
     static func windows(excluding: Set<String> = []) -> [CapturedWindow] {
-        guard accessibilityTrusted else { return [] }
+        windowCapture(excluding: excluding).windows
+    }
+
+    static func windowCapture(excluding: Set<String>) -> (windows: [CapturedWindow], incompleteEditors: Set<String>) {
+        guard accessibilityTrusted else { return ([], editors) }
         let excluded = Set(excluding.map { $0.lowercased() })
-        return NSWorkspace.shared.runningApplications.flatMap { app -> [CapturedWindow] in
+        var incompleteEditors: Set<String> = []
+        var windows: [CapturedWindow] = []
+        for app in NSWorkspace.shared.runningApplications {
             guard let id = app.bundleIdentifier, supportedBundleIDs.contains(id), id != chrome,
-                  !excluded.contains(id.lowercased()) else { return [] }
+                  !excluded.contains(id.lowercased()) else { continue }
+            let isEditor = editors.contains(id)
             let application = AXUIElementCreateApplication(app.processIdentifier)
             AXUIElementSetMessagingTimeout(application, 0.35)
             let focused: AXUIElement? = attribute(application, kAXFocusedWindowAttribute)
-            let allWindows: [AXUIElement] = attribute(application, kAXWindowsAttribute) ?? []
-            let workspacePaths = editors.contains(id) ? editorWorkspacePaths(bundleID: id) : [:]
-            return allWindows.compactMap { window in
-                let role: String? = attribute(window, kAXRoleAttribute)
-                guard role == kAXWindowRole else { return nil }
-                let title: String = attribute(window, kAXTitleAttribute) ?? ""
-                let document: String? = attribute(window, kAXDocumentAttribute)
-                return CapturedWindow(
-                    bundleID: id, appName: app.localizedName ?? id, title: title,
-                    frame: frame(of: window), documentPath: document.flatMap(localPath),
-                    isFocused: focused.map { CFEqual($0, window) } ?? false,
-                    workspacePath: uniqueWorkspace(title: title, candidates: workspacePaths)
-                )
+            // Only a successful, typed empty list means there were no windows.
+            guard let allWindows: [AXUIElement] = attribute(application, kAXWindowsAttribute) else {
+                if isEditor { incompleteEditors.insert(id) }
+                continue
             }
+            let workspacePaths = isEditor ? editorWorkspacePaths(bundleID: id) : [:]
+            for window in allWindows {
+                guard let role: String = attribute(window, kAXRoleAttribute) else {
+                    if isEditor { incompleteEditors.insert(id) }
+                    continue
+                }
+                guard role == kAXWindowRole else { continue }
+                let title = stringAttribute(window, kAXTitleAttribute)
+                let document = stringAttribute(window, kAXDocumentAttribute)
+                if isEditor && (title.incomplete || document.incomplete) {
+                    incompleteEditors.insert(id)
+                }
+                windows.append(CapturedWindow(
+                    bundleID: id, appName: app.localizedName ?? id, title: title.value ?? "",
+                    frame: frame(of: window), documentPath: document.value.flatMap(localPath),
+                    isFocused: focused.map { CFEqual($0, window) } ?? false,
+                    workspacePath: uniqueWorkspace(title: title.value ?? "", candidates: workspacePaths)
+                ))
+            }
+        }
+        return (windows, incompleteEditors)
+    }
+
+    private static func stringAttribute(_ element: AXUIElement, _ key: String) -> (value: String?, incomplete: Bool) {
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(element, key as CFString, &value) {
+        case .success:
+            let string = value as? String
+            return (string, string == nil)
+        case .noValue, .attributeUnsupported, .notImplemented:
+            // Not all Electron windows publish these fields; missing isn't a timeout.
+            return (nil, false)
+        default:
+            return (nil, true)
         }
     }
 
