@@ -161,9 +161,10 @@ final class Coordinator: ObservableObject {
                 if prior != nil { suggest(saved, now: now) }
             }
         }
-        let rawTabs = applications.contains(CaptureBlocklist.chrome) && blocklist.allows(app: CaptureBlocklist.chrome)
-            ? Integrations.chromeTabs(blockedDomains: blocklist.domains) : []
-        let tabs = rawTabs.filter { blocklist.allows(url: $0.url) }
+        let chromeCapture = applications.contains(CaptureBlocklist.chrome) && blocklist.allows(app: CaptureBlocklist.chrome)
+            ? Integrations.chromeCapture(blockedDomains: blocklist.domains) : (tabs: [], isComplete: false)
+        let tabs = (chromeCapture.isComplete ? chromeCapture.tabs : [])
+            .filter { blocklist.allows(url: $0.url) }
             .map { SavedTab(title: $0.title, url: $0.url, frame: DisplayGeometry.capture($0.frame), windowID: $0.windowID) }
         let observedRoot: String?
         if let current = activeRoot, let front, front == CaptureBlocklist.chrome || focusedRoot == current {
@@ -204,7 +205,10 @@ final class Coordinator: ObservableObject {
             let snapshot = blocklist.filtered(ProjectSnapshot(
                 root: project, lastActive: focusedRoot == project ? now : (old?.lastActive ?? now),
                 windows: reconciledWindows,
-                tabs: visibleTabs.isEmpty ? old?.tabs ?? [] : visibleTabs
+                tabs: ChromeTabCaptureMerge.tabsForObservedProject(
+                    previous: old?.tabs ?? [], attributed: visibleTabs,
+                    complete: chromeCapture.isComplete, eligibleTabCount: tabs.count, blocklist: blocklist
+                )
             ))
             if let existing = snapshots[project], existing.sameWorkspace(as: snapshot) {
                 pending[project] = nil

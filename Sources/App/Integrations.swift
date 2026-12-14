@@ -109,6 +109,10 @@ enum Integrations {
     }
 
     static func chromeTabs(blockedDomains: Set<String>, includePresentation: Bool = true) -> [CapturedTab] {
+        chromeCapture(blockedDomains: blockedDomains, includePresentation: includePresentation).tabs
+    }
+
+    static func chromeCapture(blockedDomains: Set<String>, includePresentation: Bool = true) -> (tabs: [CapturedTab], isComplete: Bool) {
         let filter = ChromeCapturePrivacy.filterScript(blockedDomains: blockedDomains)
         let bounds = includePresentation ? "bounds of browserWindow" : "{}"
         let windowIdentifier = includePresentation ? "id of browserWindow" : "0"
@@ -117,6 +121,7 @@ enum Integrations {
         with timeout of 5 seconds
             tell application id "com.google.Chrome"
                 set captures to {}
+                set captureStatus to "complete"
                 repeat with browserWindow in windows
                     try
                         -- Check mode before reading any title, URL, ID, or bounds.
@@ -130,16 +135,22 @@ enum Integrations {
                                     if my allowedTabURL(currentAddress) then
                                         set end of captures to {currentAddress, \(title), windowBounds, windowID}
                                     end if
+                                on error
+                                    set captureStatus to "incomplete"
                                 end try
                             end repeat
                         end if
+                    on error
+                        set captureStatus to "incomplete"
                     end try
                 end repeat
-                return captures
+                return {captureStatus, captures}
             end tell
         end timeout
-        """) else { return [] }
-        return descriptorItems(list).compactMap { row in
+        """), list.numberOfItems == 2,
+              let status = list.atIndex(1)?.stringValue,
+              let rows = list.atIndex(2), rows.descriptorType == 0x6c697374 else { return ([], false) }
+        let tabs = descriptorItems(rows).compactMap { row -> CapturedTab? in
             guard let raw = row.atIndex(1)?.stringValue,
                   let url = URL(string: raw), isSafeWebURL(url) else { return nil }
             return CapturedTab(
@@ -148,6 +159,7 @@ enum Integrations {
                 windowID: row.atIndex(4).map { Int($0.int32Value) }
             )
         }
+        return (tabs, status == "complete" && tabs.count == rows.numberOfItems)
     }
 
     static func terminalDirectories(bundleID: String) -> [String] {
