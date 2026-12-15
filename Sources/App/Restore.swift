@@ -12,8 +12,16 @@ enum WorkspaceRestore {
         _ original: ProjectSnapshot, blocklist: CaptureBlocklist, canContinue: () -> Bool
     ) async -> [String] {
         guard canContinue() else { return [] }
-        let snapshot = blocklist.filtered(original)
-        var failures: [String] = []
+        let plan = RestorePreflight(
+            original, blocklist: blocklist,
+            supportedWindowApps: Integrations.editors.union([Integrations.terminal, Integrations.iTerm])
+        )
+        guard let snapshot = plan.actionableSnapshot else {
+            return [plan.hasUnsupportedWindows
+                ? "Nothing to restore: no saved windows or tabs are supported and allowed"
+                : "Nothing to restore: no saved windows or tabs are allowed"]
+        }
+        var failures = plan.hasUnsupportedWindows ? ["Skipped saved windows from unsupported apps"] : []
         var openedWorkspaces = Set<WorkspaceKey>()
         let terminalIDs = Set(snapshot.windows.map(\.bundleID)).intersection([Integrations.terminal, Integrations.iTerm])
         let terminalRootIsUsable = !terminalIDs.isEmpty && GitProject.root(for: snapshot.root) == snapshot.root
