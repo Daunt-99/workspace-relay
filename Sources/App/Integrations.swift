@@ -374,7 +374,7 @@ enum Integrations {
         return run("/usr/bin/open", arguments: ["-b", bundleID, path]) != nil
     }
 
-    private static func isRunning(_ bundleID: String) -> Bool {
+    static func isRunning(_ bundleID: String) -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
     }
 

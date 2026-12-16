@@ -12,6 +12,15 @@ final class RestoreReuseTests: XCTestCase {
         XCTAssertTrue(RestoreReuse.missingTabs(tabs, openURLs: [a, b, c]).isEmpty)
     }
 
+    func testChromeRestoreDefersOnIncompleteObservationButNotVerifiedEmpty() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.test/tab"))
+        let saved = [SavedTab(title: "fixture", url: url)]
+        XCTAssertNil(RestoreReuse.chromeTabsToOpen(saved, verifiedOpenURLs: nil))
+        XCTAssertEqual(RestoreReuse.chromeTabsToOpen(saved, verifiedOpenURLs: []), saved)
+        XCTAssertEqual(RestoreReuse.chromeTabsToOpen(saved, verifiedOpenURLs: [url]), [])
+        XCTAssertEqual(RestoreReuse.chromeTabsToOpen([], verifiedOpenURLs: nil), [])
+    }
+
     func testEquivalentDirectoryPathsHaveTheSameKey() {
         XCTAssertEqual(RestoreReuse.directoryKey("/tmp/example/repo/"), RestoreReuse.directoryKey("/tmp/example/repo"))
     }
