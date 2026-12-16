@@ -29,9 +29,6 @@ enum WorkspaceRestore {
         for id in terminalIDs where terminalRootIsUsable {
             openDirectories[id] = Set(Integrations.terminalDirectories(bundleID: id).map(RestoreReuse.directoryKey))
         }
-        let openBrowserURLs: Set<URL> = snapshot.tabs.isEmpty ? [] : Set(
-            Integrations.chromeTabs(blockedDomains: blocklist.domains, includePresentation: false).map(\.url)
-        )
         for window in snapshot.windows {
             guard canContinue() else { return failures }
             var expectedEditorDocument: String? = nil
@@ -121,8 +118,20 @@ enum WorkspaceRestore {
         }
         // Preserve normal Chrome window groupings using their captured bounds.
         guard canContinue() else { return failures }
+        guard !snapshot.tabs.isEmpty else { return failures }
+        let openBrowserURLs: Set<URL>?
+        if Integrations.isRunning(Integrations.chrome) {
+            let capture = Integrations.chromeCapture(blockedDomains: blocklist.domains, includePresentation: false)
+            openBrowserURLs = capture.isComplete ? Set(capture.tabs.map(\.url)) : nil
+        } else {
+            openBrowserURLs = []
+        }
+        guard let missingTabs = RestoreReuse.chromeTabsToOpen(snapshot.tabs, verifiedOpenURLs: openBrowserURLs) else {
+            failures.append("Chrome tabs were not reopened because open tabs could not be verified")
+            return failures
+        }
         var browserGroups: [[SavedTab]] = []
-        for tab in RestoreReuse.missingTabs(snapshot.tabs, openURLs: openBrowserURLs) {
+        for tab in missingTabs {
             if let index = browserGroups.firstIndex(where: { group in
                 guard let first = group.first else { return false }
                 return tab.windowID.map { first.windowID == $0 } ?? (first.windowID == nil && first.frame == tab.frame)

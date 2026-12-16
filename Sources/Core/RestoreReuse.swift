@@ -24,6 +24,14 @@ public enum RestoreReuse {
         saved.filter { !openURLs.contains($0.url) }
     }
 
+    /// A running browser's incomplete tab list is not proof that a tab is absent.
+    /// Pass an empty set for a stopped browser or a successfully observed empty list.
+    public static func chromeTabsToOpen(_ saved: [SavedTab], verifiedOpenURLs: Set<URL>?) -> [SavedTab]? {
+        if saved.isEmpty { return [] }
+        guard let verifiedOpenURLs else { return nil }
+        return missingTabs(saved, openURLs: verifiedOpenURLs)
+    }
+
     /// Saved Git roots are canonical. Do not follow a root later replaced by a symlink.
     /// A missing or out-of-project working directory may fall back only to the existing root.
     public static func terminalTarget(savedDirectory: String, projectRoot: String) -> TerminalRestoreTarget? {
