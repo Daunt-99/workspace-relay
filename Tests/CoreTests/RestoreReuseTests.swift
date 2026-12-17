@@ -21,6 +21,19 @@ final class RestoreReuseTests: XCTestCase {
         XCTAssertEqual(RestoreReuse.chromeTabsToOpen([], verifiedOpenURLs: nil), [])
     }
 
+    func testPartialTerminalEvidenceCannotProveWindowTitleUniqueness() {
+        let path = "/fixture/repo"
+        let matching = TerminalSessionEvidence(directory: path, windowTitle: "Shell", isSelected: true)
+        let partial = TerminalCaptureOutcome(sessions: [matching], reportedWindows: 2, rawSessionCount: 1,
+                                             hadReadFailure: true)
+        let complete = TerminalCaptureOutcome(sessions: [matching], reportedWindows: 1, rawSessionCount: 1,
+                                              hadReadFailure: false)
+        XCTAssertNil(RestoreReuse.terminalPlacementTitle(directory: path, preferredTitle: "Shell", capture: partial))
+        XCTAssertNil(RestoreReuse.terminalPlacementTitle(directory: path, preferredTitle: "Shell", capture: .unavailable))
+        XCTAssertEqual(RestoreReuse.terminalPlacementTitle(directory: path, preferredTitle: "Shell", capture: complete),
+                       "Shell")
+    }
+
     func testEquivalentDirectoryPathsHaveTheSameKey() {
         XCTAssertEqual(RestoreReuse.directoryKey("/tmp/example/repo/"), RestoreReuse.directoryKey("/tmp/example/repo"))
     }

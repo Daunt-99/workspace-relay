@@ -99,7 +99,7 @@ enum WorkspaceRestore {
                     if let directory = expectedTerminalDirectory {
                         guard let title = RestoreReuse.terminalPlacementTitle(
                             directory: directory, preferredTitle: window.title,
-                            sessions: Integrations.terminalSessions(bundleID: window.bundleID)
+                            capture: Integrations.terminalCapture(bundleID: window.bundleID)
                         ) else { continue }
                         matchingTitle = title
                     } else {
