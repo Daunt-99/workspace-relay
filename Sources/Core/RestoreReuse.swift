@@ -48,6 +48,14 @@ public enum RestoreReuse {
         return TerminalRestoreTarget(directory: root, usedProjectRootFallback: true)
     }
 
+    /// An incomplete observation cannot establish title uniqueness for placement.
+    public static func terminalPlacementTitle(
+        directory: String, preferredTitle: String, capture: TerminalCaptureOutcome
+    ) -> String? {
+        guard capture.isComplete else { return nil }
+        return terminalPlacementTitle(directory: directory, preferredTitle: preferredTitle, sessions: capture.sessions)
+    }
+
     /// Only the selected session proves the context of a terminal window.
     /// Require a unique title among selected sessions before AX matches it again.
     public static func terminalPlacementTitle(
