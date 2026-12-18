@@ -34,6 +34,16 @@ final class RestoreReuseTests: XCTestCase {
                        "Shell")
     }
 
+    func testIncompleteTerminalReadProvesPresenceButNotAbsence() {
+        let observed = Set([RestoreReuse.directoryKey("/fixture/repo")])
+        XCTAssertEqual(RestoreReuse.terminalOpenDecision(directory: "/fixture/repo/",
+                                                        observedOpenDirectories: observed, complete: false), .reuse)
+        XCTAssertEqual(RestoreReuse.terminalOpenDecision(directory: "/fixture/another",
+                                                        observedOpenDirectories: observed, complete: false), .deferOpen)
+        XCTAssertEqual(RestoreReuse.terminalOpenDecision(directory: "/fixture/another",
+                                                        observedOpenDirectories: [], complete: true), .open)
+    }
+
     func testEquivalentDirectoryPathsHaveTheSameKey() {
         XCTAssertEqual(RestoreReuse.directoryKey("/tmp/example/repo/"), RestoreReuse.directoryKey("/tmp/example/repo"))
     }

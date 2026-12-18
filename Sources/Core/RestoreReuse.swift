@@ -32,6 +32,18 @@ public enum RestoreReuse {
         return missingTabs(saved, openURLs: verifiedOpenURLs)
     }
 
+    public enum TerminalOpenDecision: Equatable {
+        case reuse, open, deferOpen
+    }
+
+    /// An incomplete probe can prove presence, but not absence.
+    public static func terminalOpenDecision(
+        directory: String, observedOpenDirectories: Set<String>, complete: Bool
+    ) -> TerminalOpenDecision {
+        if observedOpenDirectories.contains(directoryKey(directory)) { return .reuse }
+        return complete ? .open : .deferOpen
+    }
+
     /// Saved Git roots are canonical. Do not follow a root later replaced by a symlink.
     /// A missing or out-of-project working directory may fall back only to the existing root.
     public static func terminalTarget(savedDirectory: String, projectRoot: String) -> TerminalRestoreTarget? {

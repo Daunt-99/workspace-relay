@@ -26,8 +26,16 @@ enum WorkspaceRestore {
         let terminalIDs = Set(snapshot.windows.map(\.bundleID)).intersection([Integrations.terminal, Integrations.iTerm])
         let terminalRootIsUsable = !terminalIDs.isEmpty && GitProject.root(for: snapshot.root) == snapshot.root
         var openDirectories: [String: Set<String>] = [:]
+        var completeTerminalLists: Set<String> = []
+        var deferredTerminalApps: Set<String> = []
         for id in terminalIDs where terminalRootIsUsable {
-            openDirectories[id] = Set(Integrations.terminalDirectories(bundleID: id).map(RestoreReuse.directoryKey))
+            if Integrations.isRunning(id) {
+                let capture = Integrations.terminalCapture(bundleID: id)
+                openDirectories[id] = Set(capture.sessions.map { RestoreReuse.directoryKey($0.directory) })
+                if capture.isComplete { completeTerminalLists.insert(id) }
+            } else {
+                completeTerminalLists.insert(id)
+            }
         }
         for window in snapshot.windows {
             guard canContinue() else { return failures }
@@ -42,7 +50,18 @@ enum WorkspaceRestore {
                     continue
                 }
                 let directory = target.directory
-                if openDirectories[window.bundleID]?.contains(directory) != true {
+                switch RestoreReuse.terminalOpenDecision(
+                    directory: directory, observedOpenDirectories: openDirectories[window.bundleID] ?? [],
+                    complete: completeTerminalLists.contains(window.bundleID)
+                ) {
+                case .reuse: break
+                case .deferOpen:
+                    if deferredTerminalApps.insert(window.bundleID).inserted {
+                        let app = window.bundleID == Integrations.terminal ? "Terminal" : "iTerm2"
+                        failures.append("Some \(app) sessions were not reopened because open sessions could not be verified")
+                    }
+                    continue
+                case .open:
                     guard Integrations.openTerminal(bundleID: window.bundleID, directory: directory) else {
                         failures.append("Could not open " + window.bundleID)
                         continue
