@@ -275,23 +275,28 @@ enum Integrations {
               let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return false }
         let application = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(application, 0.35)
-        let allWindows: [AXUIElement] = attribute(application, kAXWindowsAttribute) ?? []
-        let windows = allWindows.filter { (attribute($0, kAXRoleAttribute) as String?) == kAXWindowRole }
+        guard let allWindows: [AXUIElement] = attribute(application, kAXWindowsAttribute) else { return false }
+        var complete = true
+        let windows = allWindows.filter { window in
+            guard let role: String = attribute(window, kAXRoleAttribute) else {
+                complete = false
+                return false
+            }
+            return role == kAXWindowRole
+        }
         let workspaces = matchingWorkspace == nil ? [:] : editorWorkspacePaths(bundleID: bundleID)
         let identities = windows.map { window in
-            let title: String = attribute(window, kAXTitleAttribute) ?? ""
-            let rawDocument: String? = matchingDocument == nil ? nil : attribute(window, kAXDocumentAttribute)
-            return RestoreWindowIdentity(title: title, documentPath: rawDocument.flatMap(localPath),
-                                         workspacePath: uniqueWorkspace(title: title, candidates: workspaces))
+            let title = stringAttribute(window, kAXTitleAttribute)
+            let document: (value: String?, incomplete: Bool) = matchingDocument == nil
+                ? (nil, false) : stringAttribute(window, kAXDocumentAttribute)
+            if title.incomplete || document.incomplete { complete = false }
+            return RestoreWindowIdentity(title: title.value ?? "", documentPath: document.value.flatMap(localPath),
+                                         workspacePath: uniqueWorkspace(title: title.value ?? "", candidates: workspaces))
         }
-        let index: Int?
-        if editors.contains(bundleID) {
-            index = RestoreWindowMatch.selectEditor(from: identities, title: matchingTitle,
-                                                    documentPath: matchingDocument, workspacePath: matchingWorkspace)
-        } else {
-            index = RestoreWindowMatch.select(from: identities, title: matchingTitle,
-                                              documentPath: nil, allowSingleFallback: false)
-        }
+        let index = RestoreWindowMatch.selectForPlacement(
+            from: identities, title: matchingTitle, documentPath: matchingDocument,
+            workspacePath: matchingWorkspace, editor: editors.contains(bundleID), complete: complete
+        )
         guard let index else { return false }
         let target = windows[index]
         var origin = frame.origin

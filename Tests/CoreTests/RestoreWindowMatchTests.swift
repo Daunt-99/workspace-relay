@@ -40,6 +40,18 @@ final class RestoreWindowMatchTests: XCTestCase {
                                                         documentPath: nil, workspacePath: "/repo"), 1)
     }
 
+    func testIncompleteWindowEnumerationCannotProveEditorOrTerminalIdentity() {
+        let window = RestoreWindowIdentity(title: "fixture", documentPath: "/repo/file")
+        for editor in [false, true] {
+            XCTAssertNil(RestoreWindowMatch.selectForPlacement(from: [window], title: "fixture",
+                                                               documentPath: "/repo/file", workspacePath: nil,
+                                                               editor: editor, complete: false))
+            XCTAssertEqual(RestoreWindowMatch.selectForPlacement(from: [window], title: "fixture",
+                                                                 documentPath: "/repo/file", workspacePath: nil,
+                                                                 editor: editor, complete: true), 0)
+        }
+    }
+
     func testMissingAXDocumentRetainsConservativeFallback() {
         let a = RestoreWindowIdentity(title: "new title", documentPath: nil)
         XCTAssertNil(RestoreWindowMatch.select(from: [a, a], title: "new title",
