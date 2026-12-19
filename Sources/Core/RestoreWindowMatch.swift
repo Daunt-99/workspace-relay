@@ -13,6 +13,18 @@ public struct RestoreWindowIdentity {
 }
 
 public enum RestoreWindowMatch {
+    /// Missing or failed candidate reads can make a duplicate appear unique.
+    public static func selectForPlacement(
+        from candidates: [RestoreWindowIdentity], title: String?, documentPath: String?,
+        workspacePath: String?, editor: Bool, complete: Bool
+    ) -> Int? {
+        guard complete else { return nil }
+        if editor {
+            return selectEditor(from: candidates, title: title, documentPath: documentPath, workspacePath: workspacePath)
+        }
+        return select(from: candidates, title: title, documentPath: nil, allowSingleFallback: false)
+    }
+
     public static func select(
         from candidates: [RestoreWindowIdentity], title: String?, documentPath: String?,
         allowSingleFallback: Bool
