@@ -1,7 +1,7 @@
 name: macOS build and tests
 on:
   push:
-    branches: [main]
+    branches: [main, 'mvp/restore-reliability']
   pull_request:
     branches: [main]
 permissions:
