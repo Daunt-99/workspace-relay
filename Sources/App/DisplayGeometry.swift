@@ -14,15 +14,9 @@ enum DisplayGeometry {
     }
 
     static func capture(_ frame: CGRect?) -> RelativeFrame? {
-        guard let frame, frame.width > 0, frame.height > 0,
-              let screen = NSScreen.screens.max(by: {
-                  overlap(frame, axVisible($0)) < overlap(frame, axVisible($1))
-              }) else { return nil }
-        let v = axVisible(screen)
-        guard v.width > 0, v.height > 0 else { return nil }
-        return RelativeFrame(displayID: id(screen), x: (frame.minX-v.minX)/v.width,
-                             y: (frame.minY-v.minY)/v.height, width: frame.width/v.width,
-                             height: frame.height/v.height)
+        guard let frame else { return nil }
+        let displays = NSScreen.screens.map { DisplayPlacement.Display(id: id($0), visible: axVisible($0)) }
+        return DisplayPlacement.capture(frame, displays: displays)
     }
 
     static func restore(_ relative: RelativeFrame?) -> CGRect? {
@@ -31,8 +25,4 @@ enum DisplayGeometry {
         return relative.restored(in: axVisible(screen))
     }
 
-    private static func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
-        let rect = a.intersection(b)
-        return rect.isNull ? 0 : rect.width * rect.height
-    }
 }
