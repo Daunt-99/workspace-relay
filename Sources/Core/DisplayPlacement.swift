@@ -39,6 +39,17 @@ public enum DisplayPlacement {
         return RelativeFrame(displayID: best.id, x: values[0], y: values[1], width: values[2], height: values[3])
     }
 
+    /// Restore onto the saved display when usable; otherwise choose the first usable display.
+    public static func restore(_ relative: RelativeFrame, displays: [Display]) -> CGRect? {
+        guard [relative.x, relative.y, relative.width, relative.height].allSatisfy(\.isFinite),
+              relative.width > 0, relative.height > 0 else { return nil }
+        let available = displays.filter { usable($0.visible) }
+        guard let display = available.first(where: { $0.id == relative.displayID })
+                ?? available.first else { return nil }
+        let frame = relative.restored(in: display.visible)
+        return usable(frame) ? frame : nil
+    }
+
     private static func usable(_ rect: CGRect) -> Bool {
         !rect.isInfinite && !rect.isNull && rect.width > 0 && rect.height > 0
             && [rect.minX, rect.minY, rect.maxX, rect.maxY, rect.width, rect.height].allSatisfy(\.isFinite)

@@ -20,9 +20,9 @@ enum DisplayGeometry {
     }
 
     static func restore(_ relative: RelativeFrame?) -> CGRect? {
-        guard let relative, let screen = NSScreen.screens.first(where: { id($0) == relative.displayID })
-                ?? NSScreen.screens.first else { return nil }
-        return relative.restored(in: axVisible(screen))
+        guard let relative else { return nil }
+        let displays = NSScreen.screens.map { DisplayPlacement.Display(id: id($0), visible: axVisible($0)) }
+        return DisplayPlacement.restore(relative, displays: displays)
     }
 
 }

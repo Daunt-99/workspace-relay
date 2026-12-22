@@ -20,6 +20,24 @@ final class DisplayPlacementTests: XCTestCase {
         XCTAssertEqual(DisplayPlacement.capture(tied, displays: [primary, left])?.displayID, primary.id)
     }
 
+    func testRestoreSkipsUnavailableSavedDisplayAndInvalidFallbacks() {
+        let saved = RelativeFrame(displayID: left.id, x: -0.2, y: 0.25, width: 0.4, height: 0.5)
+        let unavailable = DisplayPlacement.Display(id: left.id, visible: .zero)
+        XCTAssertEqual(DisplayPlacement.restore(saved, displays: [unavailable, primary]),
+                       CGRect(x: 0, y: 200, width: 400, height: 400))
+        XCTAssertEqual(DisplayPlacement.restore(saved, displays: [primary, left]),
+                       CGRect(x: -1000, y: 200, width: 400, height: 400))
+        XCTAssertNil(DisplayPlacement.restore(saved, displays: [unavailable]))
+    }
+
+    func testRestoreRejectsMalformedSavedGeometryWithoutMovingWindows() {
+        var saved = RelativeFrame(displayID: primary.id, x: .nan, y: 0, width: 0.4, height: 0.5)
+        XCTAssertNil(DisplayPlacement.restore(saved, displays: [primary]))
+        saved.x = 0
+        saved.width = -0.4
+        XCTAssertNil(DisplayPlacement.restore(saved, displays: [primary]))
+    }
+
     func testInvalidGeometryDoesNotCreateSnapshotFrames() {
         XCTAssertNil(DisplayPlacement.capture(.infinite, displays: [primary]))
         XCTAssertNil(DisplayPlacement.capture(.zero, displays: [primary]))
