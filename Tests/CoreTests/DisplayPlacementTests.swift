@@ -38,6 +38,18 @@ final class DisplayPlacementTests: XCTestCase {
         XCTAssertNil(DisplayPlacement.restore(saved, displays: [primary]))
     }
 
+    func testNegativeRawDimensionsAreNotSilentlyStandardized() {
+        let backwardsWidth = CGRect(x: 100, y: 100, width: -50, height: 100)
+        let backwardsHeight = CGRect(x: 100, y: 100, width: 50, height: -100)
+        XCTAssertNil(DisplayPlacement.capture(backwardsWidth, displays: [primary]))
+        XCTAssertNil(DisplayPlacement.capture(backwardsHeight, displays: [primary]))
+
+        let malformed = DisplayPlacement.Display(id: left.id, visible: backwardsWidth)
+        let saved = RelativeFrame(displayID: left.id, x: 0, y: 0, width: 0.4, height: 0.5)
+        XCTAssertEqual(DisplayPlacement.restore(saved, displays: [malformed, primary]),
+                       CGRect(x: 0, y: 0, width: 400, height: 400))
+    }
+
     func testInvalidGeometryDoesNotCreateSnapshotFrames() {
         XCTAssertNil(DisplayPlacement.capture(.infinite, displays: [primary]))
         XCTAssertNil(DisplayPlacement.capture(.zero, displays: [primary]))

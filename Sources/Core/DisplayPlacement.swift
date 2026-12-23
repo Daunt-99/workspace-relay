@@ -51,7 +51,7 @@ public enum DisplayPlacement {
     }
 
     private static func usable(_ rect: CGRect) -> Bool {
-        !rect.isInfinite && !rect.isNull && rect.width > 0 && rect.height > 0
+        !rect.isInfinite && !rect.isNull && rect.size.width > 0 && rect.size.height > 0
             && [rect.minX, rect.minY, rect.maxX, rect.maxY, rect.width, rect.height].allSatisfy(\.isFinite)
     }
 }
