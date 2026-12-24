@@ -50,6 +50,14 @@ final class DisplayPlacementTests: XCTestCase {
                        CGRect(x: 0, y: 0, width: 400, height: 400))
     }
 
+    func testCaptureSkipsDisplayThatCannotRepresentRelativeCoordinates() {
+        let tiny = DisplayPlacement.Display(id: 3, visible: CGRect(x: 0, y: 0, width: 1e-310, height: 100))
+        let fallback = DisplayPlacement.Display(id: 4, visible: CGRect(x: -2000, y: 0, width: 800, height: 600))
+        let window = CGRect(x: 200, y: 10, width: 300, height: 200)
+        XCTAssertNil(DisplayPlacement.capture(window, displays: [tiny]))
+        XCTAssertEqual(DisplayPlacement.capture(window, displays: [tiny, fallback])?.displayID, fallback.id)
+    }
+
     func testInvalidGeometryDoesNotCreateSnapshotFrames() {
         XCTAssertNil(DisplayPlacement.capture(.infinite, displays: [primary]))
         XCTAssertNil(DisplayPlacement.capture(.zero, displays: [primary]))

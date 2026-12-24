@@ -15,28 +15,29 @@ public enum DisplayPlacement {
     /// then the nearest visible rectangle if the window is completely off screen.
     public static func capture(_ frame: CGRect, displays: [Display]) -> RelativeFrame? {
         guard usable(frame) else { return nil }
-        var best: Display?
+        var best: RelativeFrame?
         var bestOverlap: CGFloat = -1
         var bestGap: CGFloat = .infinity
         for display in displays where usable(display.visible) {
             let v = display.visible
+            let x = (frame.minX - v.minX) / v.width
+            let y = (frame.minY - v.minY) / v.height
+            let width = frame.width / v.width
+            let height = frame.height / v.height
+            guard [x, y, width, height].allSatisfy(\.isFinite),
+                  width > 0, height > 0 else { continue }
             let intersection = frame.intersection(v)
             let overlap = intersection.isNull ? 0 : intersection.width * intersection.height
             let dx = max(0, frame.minX - v.maxX, v.minX - frame.maxX)
             let dy = max(0, frame.minY - v.maxY, v.minY - frame.maxY)
             let gap = dx * dx + dy * dy
             if overlap > bestOverlap || (overlap == 0 && bestOverlap == 0 && gap < bestGap) {
-                best = display
+                best = RelativeFrame(displayID: display.id, x: x, y: y, width: width, height: height)
                 bestOverlap = overlap
                 bestGap = gap
             }
         }
-        guard let best else { return nil }
-        let v = best.visible
-        let values = [(frame.minX - v.minX) / v.width, (frame.minY - v.minY) / v.height,
-                      frame.width / v.width, frame.height / v.height]
-        guard values.allSatisfy(\.isFinite) else { return nil }
-        return RelativeFrame(displayID: best.id, x: values[0], y: values[1], width: values[2], height: values[3])
+        return best
     }
 
     /// Restore onto the saved display when usable; otherwise choose the first usable display.
