@@ -1,0 +1,13 @@
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+*.sqlite*
+*.db*
+*.p12
+*.p8
+*.key
+.env
+dist/
+WorkspaceRelay.xcodeproj/
