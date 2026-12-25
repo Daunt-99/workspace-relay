@@ -13,6 +13,13 @@ final class DisplayPlacementTests: XCTestCase {
         XCTAssertEqual(capture?.restored(in: left.visible).minX, left.visible.minX)
     }
 
+    func testNearestDisplayStillWinsWhenSquaredGapsOverflow() {
+        let nearer = DisplayPlacement.Display(id: 3, visible: CGRect(x: 5e159, y: 0, width: 1e150, height: 800))
+        let window = CGRect(x: 1e160, y: 100, width: 1e150, height: 200)
+
+        XCTAssertEqual(DisplayPlacement.capture(window, displays: [primary, nearer])?.displayID, nearer.id)
+    }
+
     func testOverlapWinsAndPrimaryBreaksEqualOverlap() {
         let window = CGRect(x: -300, y: 100, width: 400, height: 200)
         XCTAssertEqual(DisplayPlacement.capture(window, displays: [primary, left])?.displayID, left.id)

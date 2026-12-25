@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 public enum DisplayPlacement {
     public struct Display {
@@ -30,7 +31,7 @@ public enum DisplayPlacement {
             let overlap = intersection.isNull ? 0 : intersection.width * intersection.height
             let dx = max(0, frame.minX - v.maxX, v.minX - frame.maxX)
             let dy = max(0, frame.minY - v.maxY, v.minY - frame.maxY)
-            let gap = dx * dx + dy * dy
+            let gap = hypot(dx, dy)
             if overlap > bestOverlap || (overlap == 0 && bestOverlap == 0 && gap < bestGap) {
                 best = RelativeFrame(displayID: display.id, x: x, y: y, width: width, height: height)
                 bestOverlap = overlap
