@@ -1,7 +1,7 @@
 name: macOS build and tests
 on:
   push:
-    branches: [main, 'mvp/restore-reliability']
+    branches: [main, 'mvp/restore-reliability', 'mvp/nearest-display-distance']
   pull_request:
     branches: [main]
 permissions:
