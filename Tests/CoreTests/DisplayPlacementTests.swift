@@ -65,6 +65,15 @@ final class DisplayPlacementTests: XCTestCase {
         XCTAssertEqual(DisplayPlacement.capture(window, displays: [tiny, fallback])?.displayID, fallback.id)
     }
 
+    func testRestoreTriesAnotherDisplayWhenWindowBoundsCollapse() {
+        let distant = DisplayPlacement.Display(id: 3, visible: CGRect(x: 1e19, y: 0, width: 4096, height: 800))
+        let saved = RelativeFrame(displayID: distant.id, x: 0, y: 0, width: 0.01, height: 0.5)
+
+        XCTAssertNil(DisplayPlacement.restore(saved, displays: [distant]))
+        XCTAssertEqual(DisplayPlacement.restore(saved, displays: [distant, primary]),
+                       CGRect(x: 0, y: 0, width: 240, height: 400))
+    }
+
     func testInvalidGeometryDoesNotCreateSnapshotFrames() {
         XCTAssertNil(DisplayPlacement.capture(.infinite, displays: [primary]))
         XCTAssertNil(DisplayPlacement.capture(.zero, displays: [primary]))

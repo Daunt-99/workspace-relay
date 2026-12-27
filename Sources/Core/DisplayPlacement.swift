@@ -46,14 +46,20 @@ public enum DisplayPlacement {
         guard [relative.x, relative.y, relative.width, relative.height].allSatisfy(\.isFinite),
               relative.width > 0, relative.height > 0 else { return nil }
         let available = displays.filter { usable($0.visible) }
-        guard let display = available.first(where: { $0.id == relative.displayID })
-                ?? available.first else { return nil }
-        let frame = relative.restored(in: display.visible)
-        return usable(frame) ? frame : nil
+        if let saved = available.first(where: { $0.id == relative.displayID }) {
+            let frame = relative.restored(in: saved.visible)
+            if usable(frame) { return frame }
+        }
+        for display in available where display.id != relative.displayID {
+            let frame = relative.restored(in: display.visible)
+            if usable(frame) { return frame }
+        }
+        return nil
     }
 
     private static func usable(_ rect: CGRect) -> Bool {
         !rect.isInfinite && !rect.isNull && rect.size.width > 0 && rect.size.height > 0
+            && rect.maxX > rect.minX && rect.maxY > rect.minY
             && [rect.minX, rect.minY, rect.maxX, rect.maxY, rect.width, rect.height].allSatisfy(\.isFinite)
     }
 }
