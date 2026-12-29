@@ -47,9 +47,11 @@ public enum DisplayPlacement {
               relative.width > 0, relative.height > 0 else { return nil }
         let available = displays.filter { usable($0.visible) }
         // Zero is the app's sentinel for an unavailable display identifier.
-        if relative.displayID != 0, let saved = available.first(where: { $0.id == relative.displayID }) {
-            let frame = relative.restored(in: saved.visible)
-            if usable(frame) { return frame }
+        if relative.displayID != 0 {
+            for display in available where display.id == relative.displayID {
+                let frame = relative.restored(in: display.visible)
+                if usable(frame) { return frame }
+            }
         }
         for display in available where relative.displayID == 0 || display.id != relative.displayID {
             let frame = relative.restored(in: display.visible)
