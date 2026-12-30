@@ -68,7 +68,20 @@ public struct CaptureBlocklist {
 
     public init(apps: [String] = [], domains: [String] = []) {
         self.apps = Set(apps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
-        self.domains = Set(domains.map { $0.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "."))).lowercased() }.filter { !$0.isEmpty })
+        self.domains = Set(domains.compactMap(Self.domainRule))
+    }
+
+    // A pasted web URL or wildcard should not silently disable a privacy rule.
+    // Domain exclusions cover the apex and all subdomains, regardless of port.
+    private static func domainRule(_ input: String) -> String? {
+        var rule = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if rule.hasPrefix("https://") || rule.hasPrefix("http://"),
+           let host = URLComponents(string: rule)?.host {
+            rule = host
+        }
+        if rule.hasPrefix("*.") { rule.removeFirst(2) }
+        rule = rule.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return rule.isEmpty ? nil : rule
     }
 
     public func allows(app: String) -> Bool { !apps.contains(app.lowercased()) }

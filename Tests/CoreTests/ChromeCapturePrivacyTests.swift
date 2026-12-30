@@ -4,12 +4,23 @@ import WorkspaceCore
 
 final class ChromeCapturePrivacyTests: XCTestCase {
     private func check(_ address: String, allowed: Bool, file: StaticString = #filePath, line: UInt = #line) throws {
-        let handler = ChromeCapturePrivacy.filterScript(blockedDomains: ["blocked.test", "other.test"])
+        let handler = ChromeCapturePrivacy.filterScript(blockedDomains: CaptureBlocklist(
+            domains: [" *.Blocked.Test. ", "https://other.test:8443/account"]
+        ).domains)
         let script = try XCTUnwrap(NSAppleScript(source: handler + "\nreturn my allowedTabURL(\"" + address + "\")"))
         var error: NSDictionary?
         let value = script.executeAndReturnError(&error)
         XCTAssertNil(error, String(describing: error), file: file, line: line)
         XCTAssertEqual(value.booleanValue, allowed, file: file, line: line)
+    }
+
+    func testPastedURLAndWildcardApplyToSwiftFiltering() throws {
+        let rules = CaptureBlocklist(domains: [" *.Blocked.Test. ", "https://other.test:8443/account"])
+        XCTAssertEqual(rules.domains, ["blocked.test", "other.test"])
+        for address in ["https://blocked.test/", "http://sub.other.test:3000/"] {
+            XCTAssertFalse(rules.allows(url: try XCTUnwrap(URL(string: address))))
+        }
+        XCTAssertTrue(rules.allows(url: try XCTUnwrap(URL(string: "https://unblocked.test/"))))
     }
 
     func testRejectsExactBlockedHostAndSubdomain() throws {
