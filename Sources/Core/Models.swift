@@ -75,8 +75,17 @@ public struct CaptureBlocklist {
     // Domain exclusions cover the apex and all subdomains, regardless of port.
     private static func domainRule(_ input: String) -> String? {
         var rule = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if rule.hasPrefix("https://") || rule.hasPrefix("http://"),
-           let host = URLComponents(string: rule)?.host {
+        // Address bars often omit the scheme when copying a host with a
+        // port or path. Parse the authority, not the path, as the exclusion.
+        let address: String
+        if rule.hasPrefix("https://") || rule.hasPrefix("http://") {
+            address = rule
+        } else if rule.hasPrefix("//") {
+            address = "https:" + rule
+        } else {
+            address = "https://" + rule
+        }
+        if let host = URLComponents(string: address)?.host, !host.isEmpty {
             rule = host
         }
         if rule.hasPrefix("*.") { rule.removeFirst(2) }
