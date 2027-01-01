@@ -66,8 +66,27 @@ public struct CaptureBlocklist {
     public let apps: Set<String>
     public let domains: Set<String>
 
+    // People often paste the name Finder shows instead of a bundle ID.
+    // Match only exact aliases for supported apps; preserve custom IDs.
+    private static let aliases = [
+        "chrome": chrome, "google chrome": chrome,
+        "terminal": "com.apple.Terminal",
+        "iterm": "com.googlecode.iterm2", "iterm2": "com.googlecode.iterm2",
+        "code": "com.microsoft.VSCode", "vs code": "com.microsoft.VSCode",
+        "vscode": "com.microsoft.VSCode", "visual studio code": "com.microsoft.VSCode",
+        "cursor": "com.todesktop.230313mzl4w4u92"
+    ]
+
     public init(apps: [String] = [], domains: [String] = []) {
-        self.apps = Set(apps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+        var rules = Set<String>()
+        for input in apps {
+            let rule = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !rule.isEmpty else { continue }
+            rules.insert(rule)
+            let name = rule.hasSuffix(".app") ? String(rule.dropLast(4)) : rule
+            if let id = Self.aliases[name] { rules.insert(id.lowercased()) }
+        }
+        self.apps = rules
         self.domains = Set(domains.compactMap(Self.domainRule))
     }
 

@@ -268,7 +268,7 @@ private struct SettingsContent: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Separate entries with a comma or newline. Domains also match their subdomains.")
                             .font(.caption).foregroundStyle(.secondary)
-                        TextField("App bundle IDs (com.google.Chrome)", text: $flags.draftApps)
+                        TextField("App names or bundle IDs (Chrome, com.apple.Terminal)", text: $flags.draftApps)
                         TextField("Domains (example.com)", text: $flags.draftDomains)
                         Text(model.storageAvailable
                              ? "Applying exclusions also removes matching items from saved snapshots."

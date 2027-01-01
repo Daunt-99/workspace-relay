@@ -4,6 +4,18 @@ import XCTest
 import WorkspaceCore
 
 final class WorkspaceCoreTests: XCTestCase {
+    func testFinderNamesExcludeOnlyTheirSupportedBundleIDs() {
+        let rules = CaptureBlocklist(apps: [
+            " Google Chrome.app ", "VS Code", "Cursor", "Terminal.app", "iTerm2", "com.example.App"
+        ])
+        for id in ["com.google.Chrome", "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92",
+                   "com.apple.Terminal", "com.googlecode.iterm2", "com.example.App"] {
+            XCTAssertFalse(rules.allows(app: id), id)
+        }
+        XCTAssertTrue(rules.allows(app: "com.google.Chrome.beta"))
+        XCTAssertTrue(CaptureBlocklist(apps: ["Terminal"]).allows(app: "com.googlecode.iterm2"))
+    }
+
     func testAttributionUsesRemotePathRatherThanHost() throws {
         let tab = SavedTab(title: "Pull requests", url: try XCTUnwrap(URL(string: "https://github.com/owner/example/pulls")))
         let right = ProjectEvidence(root: "/tmp/example", remote: URL(string: "https://github.com/owner/example.git"),
